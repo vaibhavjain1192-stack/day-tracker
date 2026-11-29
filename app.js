@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261127c';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261128';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -7104,7 +7104,7 @@ async function importGuide(){
    Open/closed state is a display preference, so it lives in
    localStorage — no dashboard data is stored there.
 ──────────────────────────────────────────────────────── */
-var SEC_KEYS=['links','sitlib','mythoughts','goals','mlist','tyag','master','routine','food','sleepw','weekly','library','rtstats','habitperf','checklist','pillars','anchors'];
+var SEC_KEYS=['links','sitlib','mythoughts','goals','mlist','tyag','master','routine','htrend','food','sleepw','weekly','library','rtstats','habitperf','checklist','pillars','anchors'];
 
 function secOpen(key){
   var v=localStorage.getItem('sec_'+key);
@@ -7906,7 +7906,67 @@ function hpColor(pct){
   return 'var(--rose)';
 }
 
+/* ═══════════════════════════════════════════════════
+   HABIT TREND — one row per habit in the active routine:
+   Today · Yesterday · a cell for each of the last 30 days · 30-day %.
+   Same rules as Habit performance: a day counts only if the habit was in
+   the routine that ran that day; an unanswered past day counts as not done.
+   Tap Today / Yesterday to cycle Yes → No → blank.
+═══════════════════════════════════════════════════ */
+var HT_DAYS=30;
+function htState(hid,iso){
+  if(routineForDate(iso)!==activeRoutine) return 'off';
+  if(!itemsOn(activeRoutine,iso).some(function(x){ return x.habitId===hid; })) return 'off';
+  if(doneFor(activeRoutine,iso).indexOf(hid)>-1) return 'yes';
+  if(Object.prototype.hasOwnProperty.call(missFor(activeRoutine,iso),hid)) return 'no';
+  return iso<isoToday()?'skip':'open';
+}
+function htCycle(hid,iso){
+  var cur=htState(hid,iso); if(cur==='off') return;
+  var keep=selDate; selDate=iso;
+  try{ setHabitState(hid, cur==='yes'?'no':cur==='no'?'no':'yes'); } finally { selDate=keep; }
+  renderRoutineRows(); renderHabitPerf();
+}
+function htBtn(hid,iso,lbl){
+  var s=htState(hid,iso), sym={yes:'✓',no:'✗',skip:'–',open:'',off:'·'}[s];
+  var nice={yes:'done',no:'not done',skip:'not answered',open:'not answered yet',off:'not scheduled'}[s];
+  if(s==='off') return '<span class="ht-tb off" title="Not in the routine that day">'+sym+'</span>';
+  return '<button type="button" class="ht-tb '+s+'" onclick="htCycle(\''+hid+'\',\''+iso+'\')" aria-label="'+escH(lbl)+': '+nice+'. Tap to change.">'+sym+'</button>';
+}
+function renderHabitTrend(){
+  var el=document.getElementById('ht-body'); if(!el) return;
+  var t=isoToday(), y=foodShift(t,-1);
+  var items=itemsOn(activeRoutine,t).slice().sort(function(a,b){ return timeToMin(a.time)-timeToMin(b.time)||a.order-b.order; });
+  var badge=document.getElementById('badge-htrend');
+  if(!items.length){ el.innerHTML='<div class="rt-empty">No habits in '+escH(activeRoutine||'this routine')+' yet.</div>'; if(badge) badge.textContent=''; return; }
+  var days=[]; for(var i=HT_DAYS-1;i>=0;i--) days.push(foodShift(t,-i));
+  var totD=0,totS=0;
+  var rows=items.map(function(it){
+    var st=days.map(function(d){ return htState(it.habitId,d); });
+    var sched=st.filter(function(s){ return s!=='off'&&s!=='open'; }).length, done=st.filter(function(s){ return s==='yes'; }).length;
+    totD+=done; totS+=sched;
+    var pct=sched?Math.round(done/sched*100):null;
+    var streak=0; for(var k=st.length-1;k>=0;k--){ if(st[k]==='yes') streak++; else if(st[k]==='off'||st[k]==='open') continue; else break; }
+    var strip=st.map(function(s,k){
+      return '<i class="ht-c '+s+(mrDow(days[k])===1?' mon':'')+'" title="'+fgFmt(days[k],{weekday:'short',day:'numeric',month:'short'})+': '+({yes:'done',no:'not done',skip:'not answered',open:'not answered yet',off:'not scheduled'})[s]+'"></i>';
+    }).join('');
+    return '<div class="ht-row">'+
+      '<div class="ht-name">'+(it.time?'<span class="ht-t">'+escH(cleanTime(it.time))+'</span>':'')+'<span class="ht-h">'+escH(it.habit)+'</span>'+
+        (streak>=2?'<span class="ht-streak" title="Current streak">🔥'+streak+'</span>':'')+'</div>'+
+      '<div class="ht-td">'+htBtn(it.habitId,t,it.habit+' today')+'</div>'+
+      '<div class="ht-yd">'+htBtn(it.habitId,y,it.habit+' yesterday')+'</div>'+
+      '<div class="ht-strip" role="img" aria-label="'+escH(it.habit)+': done '+done+' of '+sched+' scheduled days in the last '+HT_DAYS+' days">'+strip+'</div>'+
+      '<div class="ht-pct" style="color:'+hpColor(pct)+'">'+(pct==null?'–':pct+'%')+'</div></div>';
+  }).join('');
+  if(badge) badge.textContent=totS?Math.round(totD/totS*100)+'% · 30d':'';
+  el.innerHTML='<div class="ht-row ht-head"><div>Habit</div><div class="ht-td">Today</div><div class="ht-yd">Yest.</div>'+
+      '<div class="ht-strip-h"><span>'+fgFmt(days[0])+'</span><span>Last '+HT_DAYS+' days</span><span>Today</span></div><div class="ht-pct">30d</div></div>'+
+    rows+
+    '<div class="ht-key"><span><i class="ht-c yes"></i>Done</span><span><i class="ht-c no"></i>Not done</span><span><i class="ht-c skip"></i>Not answered</span><span><i class="ht-c off"></i>Not scheduled</span></div>';
+}
+
 function renderHabitPerf(){
+  try{ renderHabitTrend(); }catch(e){}
   var el=document.getElementById('hp-list'); if(!el) return;
   var rn=document.getElementById('hp-routine');
   if(rn) rn.textContent=activeRoutine||'';
