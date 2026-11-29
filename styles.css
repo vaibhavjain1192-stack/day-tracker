@@ -1921,3 +1921,43 @@ a.fc-post-h:hover{text-decoration:underline}
 .fc-nav{position:static;flex-shrink:0;margin:10px -16px 0;padding:10px 16px 12px;background:transparent;border-radius:0}
 @media (min-width:641px){ .fc-card{padding:20px 20px 0} .fc-nav{margin:12px -20px 0;padding:12px 20px 16px;bottom:auto} }
 @media (max-width:640px){ .fc-modal{padding:8px} .fc-card{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);padding:14px 14px 0} .fc-nav{margin:8px -14px 0;padding:10px 14px 12px} .fc-nav .btn{min-height:42px} }
+
+/* Habit trend */
+#ht-body{border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.ht-row{display:grid;grid-template-columns:minmax(150px,1.3fr) 46px 46px minmax(0,3fr) 44px;gap:8px;align-items:center;padding:8px 12px}
+.ht-row+.ht-row{border-top:1px solid var(--border)}
+.ht-head{font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.ht-td,.ht-yd,.ht-pct{text-align:center;justify-self:center}
+.ht-name{display:flex;align-items:baseline;gap:6px;min-width:0;flex-wrap:wrap}
+.ht-t{font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ht-h{font-size:13px;color:var(--text-1);line-height:1.3}
+.ht-streak{font-size:11px;color:var(--gold);white-space:nowrap}
+.ht-tb{width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text-3);font-size:15px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-family:var(--fb)}
+.ht-tb.yes{background:rgba(107,191,142,.16);border-color:rgba(107,191,142,.55);color:#9fd3b5}
+.ht-tb.no{background:rgba(224,123,123,.12);border-color:rgba(224,123,123,.5);color:#F1B5B5}
+.ht-tb.skip{border-style:dashed}
+.ht-tb.open{border-style:dashed;border-color:rgba(201,168,76,.5)}
+.ht-tb.off{border-color:transparent;cursor:default}
+.ht-tb:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.ht-strip{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:2px;min-width:0}
+.ht-strip-h{display:flex;justify-content:space-between;gap:6px;font-size:10px;text-transform:none;letter-spacing:0;font-weight:500}
+.ht-c{display:block;height:18px;border-radius:3px;background:var(--border)}
+.ht-c.yes{background:#5fb184}
+.ht-c.no{background:#d46f6f}
+.ht-c.skip{background:transparent;box-shadow:inset 0 0 0 1px rgba(224,123,123,.45)}
+.ht-c.open{background:transparent;box-shadow:inset 0 0 0 1px rgba(201,168,76,.6)}
+.ht-c.off{background:color-mix(in srgb,var(--border) 45%,transparent)}
+.ht-c.mon{margin-left:2px}
+.ht-pct{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.ht-key{display:flex;flex-wrap:wrap;gap:12px;padding:8px 12px;border-top:1px solid var(--border);font-size:11px;color:var(--text-3)}
+.ht-key span{display:inline-flex;align-items:center;gap:5px}
+.ht-key .ht-c{width:11px;height:11px;margin:0}
+@media (max-width:640px){
+  .ht-row{grid-template-columns:minmax(0,1fr) 40px 40px;grid-template-areas:"name td yd" "strip strip pct";row-gap:6px;padding:8px 10px}
+  .ht-name{grid-area:name}.ht-td{grid-area:td}.ht-yd{grid-area:yd}.ht-strip,.ht-strip-h{grid-area:strip}.ht-pct{grid-area:pct;width:40px}
+  .ht-c{height:14px}
+  .ht-c.mon{margin-left:1px}
+  .ht-strip{gap:1.5px}
+  .ht-head{row-gap:2px}
+}
+.ht-head .ht-pct{font-size:10.5px;color:var(--text-3)}
