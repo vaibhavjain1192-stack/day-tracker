@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261130';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261130b';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -5147,6 +5147,7 @@ function mrSitTags(p){ var ss=prSits(p); if(!ss.length) return '';
 /* Quick read (default): title + the first sentence of the details; chart lines and tags stay in the popup */
 function mrQuick(){ try{ return localStorage.getItem('mr_view')!=='full'; }catch(e){ return true; } }
 function mrSetView(v){ try{ localStorage.setItem('mr_view',v); }catch(e){} renderMorningRead(); }
+function mrIsFeel(p){ return /^how i feel/i.test(p.group||''); }
 function mrFirst(t){ t=String(t||'').trim(); var m=t.match(/^.*?[.!?](?=\s|$)/); return m?m[0]:t; }
 function mrItem(p,i,showGroup){
   return '<li><button type="button" class="mr-it" onclick="openPrinciple(\''+escH(p.sheetId)+'\',this)" title="See what else you\u2019ve written about this">'+(i!=null?'<span class="mr-n">'+(i+1)+'</span>':'')+
@@ -5177,7 +5178,7 @@ function renderMorningRead(){
     var hits=principles.slice().sort(function(a,b){ return a.order-b.order; }).filter(function(p){ return prSits(p).some(function(s){ return sitKey(s)===sitKey(mrSit); }); });
     if(foot) foot.innerHTML='';
     body.innerHTML=mrSitBar()+'<div class="mr-sec"><div class="mr-h">'+sitIcon(mrSit)+' '+escH(mrSit)+' \u00b7 '+hits.length+' principle'+(hits.length!==1?'s':'')+
-      ' <button type="button" class="mr-clear" onclick="mrPickSit('+jsArg(mrSit)+')">Show all</button></div><ol class="mr-list">'+hits.map(function(p,i){ return mrItem(p,i,true); }).join('')+'</ol></div>';
+      ' <button type="button" class="mr-clear" onclick="mrPickSit('+jsArg(mrSit)+')">Show all</button></div><ol class="mr-list mr-feel">'+hits.map(function(p,i){ return mrItem(p,i,true); }).join('')+'</ol></div>';
     return;
   }
   if(false){
@@ -5197,8 +5198,10 @@ function renderMorningRead(){
       (done?'':'<div class="mr-secfoot"><button type="button" class="btn gold rd-big" onclick="rdToggle(\''+k+'\')"'+(ciLoaded?'':' disabled')+'>\u2713 Done reading '+(k==='everyday'?'How I feel':'Today\u2019s reflections')+'</button></div>')+'</div>';
   };
   body.innerHTML=mrSitBar()+
-    sec('everyday','\ud83d\udcad How I feel \u2192 how I think',t.core,'<ul class="mr-list mr-feel">'+t.core.map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>')+
-    sec('reflect','Today\u2019s reflections',t.pick,'<ul class="mr-list mr-rot">'+t.pick.map(function(p){ return mrItem(p,null,true); }).join('')+'</ul>');
+    sec('everyday','\ud83d\udcad How I feel \u2192 how I think',t.core,
+      '<ul class="mr-list mr-feel">'+t.core.filter(mrIsFeel).map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>'+
+      (t.core.some(function(p){ return !mrIsFeel(p); })?'<div class="mr-sub">\ud83c\udf05 Every day</div><ul class="mr-list mr-feel">'+t.core.filter(function(p){ return !mrIsFeel(p); }).map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>':''))+
+    sec('reflect','Today\u2019s reflections',t.pick,'<ul class="mr-list mr-rot mr-feel">'+t.pick.map(function(p){ return mrItem(p,null,true); }).join('')+'</ul>');
   if(foot) foot.innerHTML='<div class="mr-foot"><span class="fd-hint">Tap a principle to go deeper. <b>\u270e Edit</b> to change, reorder or schedule them.</span></div>';
   rdPaint();
 }
@@ -5214,7 +5217,7 @@ function fcBuild(){
     .filter(function(p){ return prSits(p).some(function(s){ return sitKey(s)===sitKey(mrSit); }); })
     .map(function(p){ return {p:p,tag:sitIcon(mrSit)+' '+mrSit}; });
   var t=mrToday();
-  return t.core.map(function(p){ return {p:p,tag:'How I feel today',k:'everyday'}; })
+  return t.core.map(function(p){ return {p:p,tag:mrIsFeel(p)?'How I feel today':'Every day',k:'everyday'}; })
     .concat(t.pick.map(function(p){ return {p:p,tag:'Today’s reflection',k:'reflect'}; }));
 }
 /* One saved post per card, different each day. Prefer posts that match the principle's keywords;
