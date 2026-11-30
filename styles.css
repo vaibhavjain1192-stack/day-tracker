@@ -1973,3 +1973,6 @@ a.fc-post-h:hover{text-decoration:underline}
 .fc-card .pr-feel{margin-bottom:0;padding:calc(9px*var(--fcs)) 12px;gap:2px}
 .fc-card .pr-feel-t{font-size:calc(14px*var(--fcs));line-height:1.45}
 .fc-card.fc-hide3 .fc-why p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+.mr-sub{margin:12px 0 2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.mr-feel .mr-g{font-style:normal}
