@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261128';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261130';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -4829,7 +4829,7 @@ function mrToday(d){
 }
 /* What's been read each day: DayLog "Read" holds a list like "everyday, reflect, pick, kun".
    An older plain "yes" means both Morning read sections. */
-var RD_KEYS=[['everyday','Every day'],['reflect','Today\u2019s reflections'],['pick','My pick'],['post','Saved post'],
+var RD_KEYS=[['everyday','How I feel'],['reflect','Today\u2019s reflections'],['pick','My pick'],['post','Saved post'],
   ['learn','My learning'],['kun','Kundali'],['guide','Guide'],['grat','Gratitude']];
 var mrSecOpen={};
 function rdList(d){ var v=String(dlGet(d,'read')||'').trim().toLowerCase();
@@ -4909,8 +4909,9 @@ function prSources(){
 }
 function prSummaryHTML(p){
   var pts=String(p.keyPoints||'').split(/\n+/).map(function(s){ return s.replace(/^[-•*\s]+/,'').trim(); }).filter(Boolean);
-  if(!pts.length&&!p.habit&&!p.astro) return '';
+  if(!pts.length&&!p.habit&&!p.astro&&!p.reframe) return '';
   return '<div class="pr-sum">'+
+    (p.reframe?'<div class="pr-feel"><span class="pr-habit-l">\ud83c\udf31 Think differently</span><span class="pr-feel-t">'+escH(p.reframe)+'</span></div>':'')+
     (pts.length?'<div class="pr-sum-h">In short</div><ul class="pr-pts">'+pts.map(function(s){ return '<li>'+escH(s)+'</li>'; }).join('')+'</ul>':'')+
     (p.habit?'<div class="pr-habit"><span class="pr-habit-l">✅ One easy habit</span><span class="pr-habit-t">'+escH(p.habit)+'</span></div>':'')+
     (p.astro?'<div class="pr-astro"><span class="pr-habit-l">\u2728 From my chart</span><span class="pr-astro-t">'+escH(p.astro)+'</span></div>':'')+
@@ -4995,6 +4996,7 @@ function peFormHTML(p){
     f('Group','<input class="sin" id="pe-group" list="pe-groups" maxlength="40" value="'+escH(p.group||'')+'" placeholder="e.g. Before you react"><datalist id="pe-groups">'+Object.keys(groups).map(function(g){ return '<option value="'+escH(g)+'">'; }).join('')+'</datalist>')+
     f('Details','<textarea class="sin" id="pe-details" rows="2" placeholder="One or two lines you’ll read each morning">'+escH(p.details||'')+'</textarea>')+
     f('Quick line','<input class="sin" id="pe-quick" maxlength="140" value="'+escH(p.quick||'')+'" placeholder="One short line for the Quick read">','blank = the first sentence of Details')+
+    f('Feel good','<textarea class="sin" id="pe-reframe" rows="2" placeholder="A positive way to look at it">'+escH(p.reframe||'')+'</textarea>','shown as \u201cThink differently\u201d in the popup and cards')+
     '<div class="pe-f"><span>When it shows</span><div class="pe-seg" role="radiogroup" aria-label="When it shows">'+
       [['core','Every day'],['days','On set days'],['rotate','Rotates']].map(function(o){
         return '<button type="button" role="radio" aria-checked="'+(w===o[0])+'" class="'+(w===o[0]?'on':'')+'" data-w="'+o[0]+'" onclick="peSetWhen(this)">'+o[1]+'</button>'; }).join('')+'</div>'+
@@ -5050,13 +5052,13 @@ async function peSave(){
   var pend=(document.getElementById('pe-sit-new')||{}).value; if(pend&&pend.trim()&&sits.map(sitKey).indexOf(sitKey(pend))<0) sits.push(pend.trim());
   var p=principles.find(function(x){ return x.sheetId===id; }), isNew=!p;
   var nx={sheetId:id,group:v('pe-group').trim(),title:title,details:v('pe-details').trim(),core:w==='core',
-    keywords:v('pe-kw').trim(),keyPoints:v('pe-kp').trim(),habit:v('pe-habit').trim(),days:w==='days'?days.join(', '):'',situations:sits.join(', '),astro:v('pe-astro').trim(),quick:v('pe-quick').trim(),
+    keywords:v('pe-kw').trim(),keyPoints:v('pe-kp').trim(),habit:v('pe-habit').trim(),days:w==='days'?days.join(', '):'',situations:sits.join(', '),astro:v('pe-astro').trim(),quick:v('pe-quick').trim(),reframe:v('pe-reframe').trim(),
     order:p?p.order:(principles.reduce(function(m,x){ return Math.max(m,x.order); },-1)+1),from:p?p.from:'Added in dashboard'};
   var old=p?Object.assign({},p):null;
   if(p) Object.assign(p,nx); else principles.push(nx);
   peEditId=''; renderPrEditor(); renderMorningRead();
   var ok=await postToSheet({sheet:'Principles',action:'save',sheetId:id,group:nx.group,title:nx.title,details:nx.details,core:nx.core?'yes':'',
-    keywords:nx.keywords,keyPoints:nx.keyPoints,habit:nx.habit,days:nx.days,situations:nx.situations,astro:nx.astro,quick:nx.quick,order:nx.order});
+    keywords:nx.keywords,keyPoints:nx.keyPoints,habit:nx.habit,days:nx.days,situations:nx.situations,astro:nx.astro,quick:nx.quick,reframe:nx.reframe,order:nx.order});
   if(!ok){ if(old) Object.assign(p,old); else principles=principles.filter(function(x){ return x!==nx; }); renderPrEditor(); renderMorningRead();
     showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
   showToast(isNew?'Added ✓':'Saved ✓','success');
@@ -5192,10 +5194,10 @@ function renderMorningRead(){
       (done?'<button type="button" class="mr-clear" onclick="mrSecOpen[\''+k+'\']=!mrSecOpen[\''+k+'\'];renderMorningRead()">'+(open?'Hide':'Read again')+'</button>':'')+rdBtn(k)+'</div>';
     if(!open) return '<div class="mr-sec mr-sec-done">'+head+'<div class="mr-core-line">'+items.map(function(p){ return escH(p.title); }).join(' \u00b7 ')+'</div></div>';
     return '<div class="mr-sec">'+head+list+
-      (done?'':'<div class="mr-secfoot"><button type="button" class="btn gold rd-big" onclick="rdToggle(\''+k+'\')"'+(ciLoaded?'':' disabled')+'>\u2713 Done reading '+(k==='everyday'?'Every day':'Today\u2019s reflections')+'</button></div>')+'</div>';
+      (done?'':'<div class="mr-secfoot"><button type="button" class="btn gold rd-big" onclick="rdToggle(\''+k+'\')"'+(ciLoaded?'':' disabled')+'>\u2713 Done reading '+(k==='everyday'?'How I feel':'Today\u2019s reflections')+'</button></div>')+'</div>';
   };
   body.innerHTML=mrSitBar()+
-    sec('everyday','Every day',t.core,'<ol class="mr-list">'+t.core.map(function(p,i){ return mrItem(p,i,false); }).join('')+'</ol>')+
+    sec('everyday','\ud83d\udcad How I feel \u2192 how I think',t.core,'<ul class="mr-list mr-feel">'+t.core.map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>')+
     sec('reflect','Today\u2019s reflections',t.pick,'<ul class="mr-list mr-rot">'+t.pick.map(function(p){ return mrItem(p,null,true); }).join('')+'</ul>');
   if(foot) foot.innerHTML='<div class="mr-foot"><span class="fd-hint">Tap a principle to go deeper. <b>\u270e Edit</b> to change, reorder or schedule them.</span></div>';
   rdPaint();
@@ -5212,7 +5214,7 @@ function fcBuild(){
     .filter(function(p){ return prSits(p).some(function(s){ return sitKey(s)===sitKey(mrSit); }); })
     .map(function(p){ return {p:p,tag:sitIcon(mrSit)+' '+mrSit}; });
   var t=mrToday();
-  return t.core.map(function(p){ return {p:p,tag:'Every day',k:'everyday'}; })
+  return t.core.map(function(p){ return {p:p,tag:'How I feel today',k:'everyday'}; })
     .concat(t.pick.map(function(p){ return {p:p,tag:'Today’s reflection',k:'reflect'}; }));
 }
 /* One saved post per card, different each day. Prefer posts that match the principle's keywords;
@@ -5290,12 +5292,13 @@ function fcRender(){
   var c=fcDeck[fcI], p=c.p;
   var essence=p.quick||mrFirst(p.details);
   m.innerHTML='<div class="pr-card fc-card">'+bar+
-    '<div class="pr-top"><div class="pr-grp">'+escH(c.tag)+(p.group?' · '+escH(p.group):'')+'</div>'+
+    '<div class="pr-top"><div class="pr-grp">'+escH(c.tag)+(p.group&&p.group!==c.tag?' · '+escH(p.group):'')+'</div>'+
       '<div class="fc-top-r"><span class="fc-n">'+(fcI+1)+' / '+N+'</span><button type="button" class="pr-x" aria-label="Close" onclick="fcClose()">×</button></div></div>'+
     '<div class="fc-body">'+
     '<h2 class="pr-title fc-title" id="fc-title">'+escH(p.title)+'</h2>'+
     (essence?'<p class="fc-ess">'+escH(essence)+'</p>':'')+
     (p.habit?'<div class="pr-habit"><span class="pr-habit-l">✅ What to do</span><span class="pr-habit-t">'+escH(p.habit)+'</span></div>':'')+
+    (p.reframe?'<div class="pr-feel"><span class="pr-habit-l">\ud83c\udf31 Think differently</span><span class="pr-feel-t">'+escH(p.reframe)+'</span></div>':'')+
     (p.details&&p.details!==essence?'<div class="fc-why"><span class="pr-habit-l">💡 Why</span><p>'+escH(p.details)+'</p></div>':'')+
     (p.astro?'<div class="pr-astro fc-drop1"><span class="pr-habit-l">✨ From my chart</span><span class="pr-astro-t">'+escH(p.astro)+'</span></div>':'')+
     fcPostHTML(c)+'</div>'+
@@ -5311,12 +5314,13 @@ function fcRender(){
 function fcFit(){
   var m=document.getElementById('fc-modal'); if(!m||m.hidden) return;
   var card=m.querySelector('.fc-card'), body=m.querySelector('.fc-body'); if(!card||!body) return;
-  card.classList.remove('fc-hide1','fc-hide2','fc-scroll');
+  card.classList.remove('fc-hide1','fc-hide2','fc-hide3','fc-scroll');
   var over=function(){ return body.scrollHeight>body.clientHeight+1; }, s=1;
   card.style.setProperty('--fcs',1);
   while(over()&&s>0.8){ s=Math.round((s-0.04)*100)/100; card.style.setProperty('--fcs',s); }
   if(over()) card.classList.add('fc-hide2');
   if(over()) card.classList.add('fc-hide1');
+  if(over()) card.classList.add('fc-hide3');
   while(over()&&s>0.7){ s=Math.round((s-0.03)*100)/100; card.style.setProperty('--fcs',s); }
   if(over()) card.classList.add('fc-scroll');
 }
