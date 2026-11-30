@@ -1961,3 +1961,15 @@ a.fc-post-h:hover{text-decoration:underline}
   .ht-head{row-gap:2px}
 }
 .ht-head .ht-pct{font-size:10.5px;color:var(--text-3)}
+
+/* Feelings block + "Think differently" */
+.mr-feel .mr-it{padding-top:9px;padding-bottom:9px}
+.mr-feel .mr-t{font-size:14px}
+.mr-feel .mr-d{color:var(--gold);font-style:italic}
+.mr-feel .mr-d::before{content:"\2192 ";font-style:normal;opacity:.8}
+.pr-feel{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:8px;background:rgba(201,168,76,.09);border:1px solid rgba(201,168,76,.4);margin-bottom:10px}
+.pr-feel .pr-habit-l{color:var(--gold)}
+.pr-feel-t{font-size:14px;line-height:1.55;color:var(--text-1)}
+.fc-card .pr-feel{margin-bottom:0;padding:calc(9px*var(--fcs)) 12px;gap:2px}
+.fc-card .pr-feel-t{font-size:calc(14px*var(--fcs));line-height:1.45}
+.fc-card.fc-hide3 .fc-why p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
