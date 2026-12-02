@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261130b">
+<link rel="stylesheet" href="styles.css?v=20261202">
 </head>
 <body>
 <div class="toast" id="toast"></div>
@@ -44,6 +44,8 @@
   <div class="sleep-row" id="sleep-row" hidden></div>
   <section class="mr" id="mr-box" aria-labelledby="mr-title">
     <div class="mr-top"><h2 class="mr-title" id="mr-title">&#127749; Morning read</h2><span class="mr-meta" id="mr-meta"></span></div>
+    <div class="mr-search" role="search"><span class="mr-search-i" aria-hidden="true">&#128269;</span><input type="search" id="mr-q" class="sin" placeholder="Search: anger, sleep, job, God&hellip;" aria-label="Search the Morning read" oninput="mrSearch(this.value)" onkeydown="if(event.key==='Escape'){this.value='';mrSearch('')}"><button type="button" class="mr-qx" id="mr-qx" hidden aria-label="Clear search" onclick="var q=document.getElementById('mr-q');q.value='';mrSearch('');q.focus()">&times;</button></div>
+    <div id="mr-sr" hidden></div>
     <div id="mr-body"><div class="fd-note">Loading&hellip;</div></div>
     <div id="mr-foot"></div>
     <div class="mr-plans">
@@ -97,7 +99,7 @@
       </div>
     </div>
   </section>
-  <section class="feed" id="feed" aria-labelledby="feed-title">
+  <section class="feed" id="feed" aria-labelledby="feed-title" hidden>
     <div class="feed-hd">
       <h2 class="feed-title" id="feed-title" tabindex="-1">My feed for today</h2>
       <span class="feed-hd-r">
@@ -106,7 +108,7 @@
       </span>
     </div>
     <div class="feed-vids">
-      <div class="feed-card feed-video" data-rd="pick">
+      <div class="feed-card feed-video" id="feed-pick" data-rd="pick">
         <div class="feed-lbl"><span>&#127909; My pick</span><span class="feed-lbl-r"><span class="focus-sync" id="vid-sync"></span><button type="button" class="mr-clear rd-again" data-k="pick" onclick="mrSecOpen['pick']=!mrSecOpen['pick'];rdPaint()">Read again</button><button type="button" class="rd-btn" data-k="pick" aria-pressed="false" onclick="rdToggle('pick')" title="Mark as read today">Done</button></span></div><div class="feed-body">
         <div id="vid-preview"></div>
         <input class="focus-in" id="vid-url" type="text" placeholder="Paste a YouTube or Instagram link..."
@@ -529,12 +531,12 @@
   <div class="set-panel"><div class="set-head"><h2 id="set-title">Settings</h2><button type="button" class="set-x" onclick="closeSettings()" aria-label="Close">&times;</button></div>
   <div id="set-body"></div></div>
 </div>
-<script src="app.js?v=20261130b"></script>
+<script src="app.js?v=20261202"></script>
 <script>
 /* If GitHub served an older app.js than this page expects (one file went live before the other,
    or the browser cached it), fetch fresh copies and reload once. */
 (function(){
-  var want='20261130b';
+  var want='20261202';
   if(window.APP_VER===want) { try{ sessionStorage.removeItem('ver_retry'); }catch(e){} return; }
   try{ if(sessionStorage.getItem('ver_retry')===want) return; sessionStorage.setItem('ver_retry',want); }catch(e){ return; }
   Promise.all(['app.js?v='+want,'styles.css?v='+want,'app.js','index.html'].map(function(u){ return fetch(u,{cache:'reload'}).catch(function(){}); }))
