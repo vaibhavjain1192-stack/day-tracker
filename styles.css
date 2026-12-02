@@ -1976,3 +1976,24 @@ a.fc-post-h:hover{text-decoration:underline}
 
 .mr-sub{margin:12px 0 2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 .mr-feel .mr-g{font-style:normal}
+
+/* Dec 2: search, reflections pager, feed in the cards */
+.feed[hidden]{display:none}
+.mr-search{position:relative;margin:4px 0 10px}
+.mr-search .sin{width:100%;padding:9px 34px 9px 34px;font-size:14px;border-radius:10px}
+.mr-search-i{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:13px;opacity:.6;pointer-events:none}
+.mr-qx{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;background:transparent;color:var(--text-3);font-size:18px;cursor:pointer;border-radius:6px}
+.mr-qx:hover{color:var(--text-1)}
+.mr-search input[type=search]::-webkit-search-cancel-button{display:none}
+.mr-pg{display:inline-flex;align-items:center;gap:4px;margin-left:8px;vertical-align:middle;text-transform:none;letter-spacing:0;font-weight:500}
+.mr-pg button{width:28px;height:28px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text-1);font-size:16px;line-height:1;cursor:pointer}
+.mr-pg button:hover{border-color:var(--gold);color:var(--gold)}
+.mr-pg button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.mr-pg span{font-size:11px;color:var(--text-3);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+.fc-feedbody{overflow-y:auto}
+.fc-slot .feed-card{border-top-width:2px;margin:0}
+.fc-slot .rd-collapsed .feed-body{display:flex}
+.fc-slot .rd-collapsed{padding-bottom:11px}
+.fc-slot .rd-collapsed .feed-lbl{margin-bottom:8px}
+.fc-slot .rd-again{display:none}
+@media (pointer:coarse){ .mr-pg button{width:34px;height:34px} }
