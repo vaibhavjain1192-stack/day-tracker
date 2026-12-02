@@ -1997,3 +1997,5 @@ a.fc-post-h:hover{text-decoration:underline}
 .fc-slot .rd-collapsed .feed-lbl{margin-bottom:8px}
 .fc-slot .rd-again{display:none}
 @media (pointer:coarse){ .mr-pg button{width:34px;height:34px} }
+.mr-hrow .mr-pg{margin-left:10px}
+.mr-hrow .mr-hdone{white-space:nowrap}
