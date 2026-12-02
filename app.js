@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261202';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261202b';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -4817,27 +4817,28 @@ function prDays(p){
 function mrDow(d){ var p=String(d).split('-'); return new Date(+p[0],+p[1]-1,+p[2]).getDay(); }
 /* Today's reflections = principles set for this weekday, topped up to MR_ROTATE from the rotating ones */
 /* Reflections: everything not marked every-day, shuffled once per visit, 3 at a time; ‹ › pages through them. */
-var MR_PAGE=3, mrPg=0, mrOrder=null;
-function mrShuffled(rest){
-  var ids=rest.map(function(p){ return p.sheetId; });
-  if(!mrOrder||mrOrder.length!==ids.length||ids.some(function(id){ return mrOrder.indexOf(id)<0; })){
-    mrOrder=ids.slice(); for(var i=mrOrder.length-1;i>0;i--){ var r=Math.floor(Math.random()*(i+1)), x=mrOrder[i]; mrOrder[i]=mrOrder[r]; mrOrder[r]=x; }
+var MR_PAGE=3, mrPg=0, mrOrder={};
+function mrShuffled(list,key){
+  var ids=list.map(function(p){ return p.sheetId; }), o=mrOrder[key];
+  if(!o||o.length!==ids.length||ids.some(function(id){ return o.indexOf(id)<0; })){
+    o=ids.slice(); for(var i=o.length-1;i>0;i--){ var r=Math.floor(Math.random()*(i+1)), x=o[i]; o[i]=o[r]; o[r]=x; }
+    mrOrder[key]=o;
   }
-  var by={}; rest.forEach(function(p){ by[p.sheetId]=p; });
-  return mrOrder.map(function(id){ return by[id]; });
+  var by={}; list.forEach(function(p){ by[p.sheetId]=p; });
+  return o.map(function(id){ return by[id]; });
 }
 function mrPage(n){ mrPg+=n; renderMorningRead(); var b=document.querySelector('.mr-pg button[data-n="'+n+'"]'); if(b) b.focus(); }
 function mrToday(d){
   d=d||isoToday();
   var core=principles.filter(function(p){ return p.core; });
   var rest=principles.filter(function(p){ return !p.core; });
-  var pool=mrShuffled(rest), pages=Math.max(1,Math.ceil(pool.length/MR_PAGE));
+  var pool=mrShuffled(core,'c').concat(mrShuffled(rest,'r')), pages=Math.max(1,Math.ceil(pool.length/MR_PAGE));
   mrPg=((mrPg%pages)+pages)%pages;
   return {core:core,pick:pool.slice(mrPg*MR_PAGE,mrPg*MR_PAGE+MR_PAGE),set:[],page:mrPg,pages:pages};
 }
 /* What's been read each day: DayLog "Read" holds a list like "everyday, reflect, pick, kun".
    An older plain "yes" means both Morning read sections. */
-var RD_KEYS=[['everyday','How I feel'],['reflect','Today\u2019s reflections'],['pick','My pick'],['post','Saved post'],
+var RD_KEYS=[['everyday','Morning read'],['reflect','Today\u2019s reflections'],['pick','My pick'],['post','Saved post'],
   ['learn','My learning'],['kun','Kundali'],['guide','Guide'],['grat','Gratitude']];
 var mrSecOpen={};
 function rdList(d){ var v=String(dlGet(d,'read')||'').trim().toLowerCase();
@@ -5222,17 +5223,15 @@ function renderMorningRead(){
     if(!items.length) return '';
     var done=rdHas(k), open=!done||mrSecOpen[k];
     var head='<div class="mr-h mr-hrow"><span>'+title+(done?' <span class="mr-hdone">\u2713 read today</span>':'')+'</span>'+
-      (done?'<button type="button" class="mr-clear" onclick="mrSecOpen[\''+k+'\']=!mrSecOpen[\''+k+'\'];renderMorningRead()">'+(open?'Hide':'Read again')+'</button>':'')+rdBtn(k)+'</div>';
-    if(!open) return '<div class="mr-sec mr-sec-done">'+head+'<div class="mr-core-line">'+items.map(function(p){ return escH(p.title); }).join(' \u00b7 ')+'</div></div>';
+      (done&&k!=='everyday'?'<button type="button" class="mr-clear" onclick="mrSecOpen[\''+k+'\']=!mrSecOpen[\''+k+'\'];renderMorningRead()">'+(open?'Hide':'Read again')+'</button>':'')+rdBtn(k)+'</div>';
+    if(!open&&k!=='everyday') return '<div class="mr-sec mr-sec-done">'+head+'<div class="mr-core-line">'+items.map(function(p){ return escH(p.title); }).join(' \u00b7 ')+'</div></div>';
     return '<div class="mr-sec">'+head+list+
-      (done?'':'<div class="mr-secfoot"><button type="button" class="btn gold rd-big" onclick="rdToggle(\''+k+'\')"'+(ciLoaded?'':' disabled')+'>\u2713 Done reading '+(k==='everyday'?'How I feel':'these')+'</button></div>')+'</div>';
+      (done?'':'<div class="mr-secfoot"><button type="button" class="btn gold rd-big" onclick="rdToggle(\''+k+'\')"'+(ciLoaded?'':' disabled')+'>\u2713 Done reading</button></div>')+'</div>';
   };
   body.innerHTML=mrSitBar()+
-    sec('everyday','\ud83d\udcad How I feel \u2192 how I think',t.core,
-      '<ul class="mr-list mr-feel">'+t.core.filter(mrIsFeel).map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>'+
-      (t.core.some(function(p){ return !mrIsFeel(p); })?'<div class="mr-sub">\ud83c\udf05 Every day</div><ul class="mr-list mr-feel">'+t.core.filter(function(p){ return !mrIsFeel(p); }).map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>':''))+
-    sec('reflect','More to reflect on'+(t.pages>1?' <span class="mr-pg"><button type="button" data-n="-1" onclick="mrPage(-1)" aria-label="Previous 3">\u2039</button><span>'+(t.page+1)+' / '+t.pages+'</span><button type="button" data-n="1" onclick="mrPage(1)" aria-label="Next 3">\u203a</button></span>':''),t.pick,'<ul class="mr-list mr-rot mr-feel">'+t.pick.map(function(p){ return mrItem(p,null,true); }).join('')+'</ul>');
-  if(foot) foot.innerHTML='<div class="mr-foot"><span class="fd-hint">Tap a principle to go deeper. <b>\u270e Edit</b> to change them, or to make one every-day.</span></div>';
+    sec('everyday','Today\u2019s 3'+(t.pages>1?' <span class="mr-pg"><button type="button" data-n="-1" onclick="mrPage(-1)" aria-label="Previous 3">\u2039</button><span>'+(t.page+1)+' / '+t.pages+'</span><button type="button" data-n="1" onclick="mrPage(1)" aria-label="Next 3">\u203a</button></span>':''),t.pick,
+      '<ul class="mr-list mr-feel">'+t.pick.map(function(p){ return mrItem(p,null,true); }).join('')+'</ul>');
+  if(foot) foot.innerHTML='<div class="mr-foot"><span class="fd-hint">Tap a principle to go deeper. Every-day ones (set in <b>\u270e Edit</b>) come first; \u203a for the next 3.</span></div>';
   rdPaint();
 }
 
@@ -5257,9 +5256,7 @@ function fcBuild(){
     .map(function(p){ return {p:p,tag:sitIcon(mrSit)+' '+mrSit}; });
   var t=mrToday();
   var feed=FC_FEED.filter(function(f){ return document.getElementById(f[1]); }).map(function(f){ return {feed:f[1],tag:'My feed \u00b7 '+f[2],k:f[0]}; });
-  return t.core.map(function(p){ return {p:p,tag:mrIsFeel(p)?'How I feel today':'Every day',k:'everyday'}; })
-    .concat(t.pick.map(function(p){ return {p:p,tag:'To reflect on',k:'reflect'}; }))
-    .concat(feed);
+  return t.pick.map(function(p){ return {p:p,tag:p.core?'Every day':'To reflect on',k:'everyday'}; }).concat(feed);
 }
 /* One saved post per card, different each day. Prefer posts that match the principle's keywords;
    if none match (or all were used by earlier cards), take any unused post. The day number rotates the choice. */
