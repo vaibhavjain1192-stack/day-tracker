@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261130b';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261202';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -4243,8 +4243,8 @@ function renderTyag(){
 var mlList=[];               // [{sheetId,item,priority,order,notes,status,addedOn,doneOn}]
 var mlLoaded=false, mlUnsupported=false, mlFailed=false;
 var mlNewPri='personal', mlEditId='', mlDoneOpen=false;   // mlNewPri = the tab you're on
-var ML_PRIS=[['personal','Personal','#C9A84C'],['others','Others','#7fb3d5']];
-function mlPriOk(p){ return String(p||'').toLowerCase()==='others'?'others':'personal'; }   // old Now/Next/Later/Someday → Personal
+var ML_PRIS=[['personal','Personal','#C9A84C'],['others','Others','#7fb3d5'],['plan','To be planned','#6bbf8e']];
+function mlPriOk(p){ var x=String(p||'').toLowerCase(); return x==='others'?'others':(x==='plan'||x==='to be planned')?'plan':'personal'; }   // old Now/Next/Later/Someday → Personal
 
 function replaceMlFromSheet(rows){
   mlLoaded=true; mlUnsupported=false; mlFailed=false;
@@ -4370,13 +4370,13 @@ function renderMasterList(){
 
   var tabs='<div class="ml-tabs" role="tablist" aria-label="Master list">'+ML_PRIS.map(function(p){ var on=p[0]===tab;
       return '<button type="button" role="tab" class="ml-tab'+(on?' on':'')+'" data-p="'+p[0]+'" style="--pc:'+p[2]+'" aria-selected="'+on+'" onclick="setMlNewPri(\''+p[0]+'\')">'+
-        (p[0]==='personal'?'\uD83D\uDE4B ':'\uD83E\uDD1D ')+p[1]+' <span class="ml-ct">'+cnt[p[0]]+'</span></button>'; }).join('')+'</div>';
-  var add='<div class="ml-add"><input class="sin" id="ml-new" type="text" maxlength="200" placeholder="'+(tab==='others'?'Something I need to do for someone\u2026 (e.g. Send Dad the insurance papers)':'Something I want to do\u2026')+'" onkeydown="if(event.key===\'Enter\')addMl()">'+
+        (p[0]==='personal'?'\uD83D\uDE4B ':p[0]==='plan'?'\uD83C\uDF31 ':'\uD83E\uDD1D ')+p[1]+' <span class="ml-ct">'+cnt[p[0]]+'</span></button>'; }).join('')+'</div>';
+  var add='<div class="ml-add"><input class="sin" id="ml-new" type="text" maxlength="200" placeholder="'+(tab==='plan'?'An improvement I want to make in myself\u2026 (e.g. Stop checking mails after 9 PM)':tab==='others'?'Something I need to do for someone\u2026 (e.g. Send Dad the insurance papers)':'Something I want to do\u2026')+'" onkeydown="if(event.key===\'Enter\')addMl()">'+
     '<button type="button" class="btn gold" onclick="addMl()">Add</button></div>';
 
   var g=mlGroup(tab);
   var groups=g.length?'<div class="ml-grp" style="--pc:'+tabInfo[2]+'"><ul class="ml-list">'+g.map(function(x,i){ return mlRowHTML(x,i,g.length); }).join('')+'</ul></div>'
-    :'<div class="fd-note">'+(done.length?'Everything here is done. Add what\u2019s next.':tab==='others'?'Things you\u2019ve promised or need to do for family, friends or colleagues. Add who it\u2019s for in the notes (\u270e).':'Everything you want to do for yourself, big or small. Reorder with \u2191 \u2193 so the most important is on top.')+'</div>';
+    :'<div class="fd-note">'+(done.length?'Everything here is done. Add what\u2019s next.':tab==='plan'?'Improvements you want to make in yourself. Park them here, then plan them one at a time.':tab==='others'?'Things you\u2019ve promised or need to do for family, friends or colleagues. Add who it\u2019s for in the notes (\u270e).':'Everything you want to do for yourself, big or small. Reorder with \u2191 \u2193 so the most important is on top.')+'</div>';
 
   var doneHTML=done.length?'<details class="ml-done"'+(mlDoneOpen?' open':'')+' ontoggle="mlDoneOpen=this.open"><summary>Done <span class="ml-ct">'+done.length+'</span></summary>'+
     '<ul class="ml-list">'+done.map(function(x,i){ return mlRowHTML(x,i,done.length); }).join('')+'</ul></details>':'';
@@ -4816,16 +4816,24 @@ function prDays(p){
 }
 function mrDow(d){ var p=String(d).split('-'); return new Date(+p[0],+p[1]-1,+p[2]).getDay(); }
 /* Today's reflections = principles set for this weekday, topped up to MR_ROTATE from the rotating ones */
+/* Reflections: everything not marked every-day, shuffled once per visit, 3 at a time; ‹ › pages through them. */
+var MR_PAGE=3, mrPg=0, mrOrder=null;
+function mrShuffled(rest){
+  var ids=rest.map(function(p){ return p.sheetId; });
+  if(!mrOrder||mrOrder.length!==ids.length||ids.some(function(id){ return mrOrder.indexOf(id)<0; })){
+    mrOrder=ids.slice(); for(var i=mrOrder.length-1;i>0;i--){ var r=Math.floor(Math.random()*(i+1)), x=mrOrder[i]; mrOrder[i]=mrOrder[r]; mrOrder[r]=x; }
+  }
+  var by={}; rest.forEach(function(p){ by[p.sheetId]=p; });
+  return mrOrder.map(function(id){ return by[id]; });
+}
+function mrPage(n){ mrPg+=n; renderMorningRead(); var b=document.querySelector('.mr-pg button[data-n="'+n+'"]'); if(b) b.focus(); }
 function mrToday(d){
   d=d||isoToday();
   var core=principles.filter(function(p){ return p.core; });
   var rest=principles.filter(function(p){ return !p.core; });
-  var dow=mrDow(d);
-  var set=rest.filter(function(p){ return prDays(p).indexOf(dow)>=0; });
-  var pool=rest.filter(function(p){ return !prDays(p).length; });
-  var pick=set.slice(), n=Math.min(Math.max(0,MR_ROTATE-set.length),pool.length);
-  if(n){ var s=(mrDayNo(d)*n)%pool.length; for(var i=0;i<n;i++) pick.push(pool[(s+i)%pool.length]); }
-  return {core:core,pick:pick,set:set};
+  var pool=mrShuffled(rest), pages=Math.max(1,Math.ceil(pool.length/MR_PAGE));
+  mrPg=((mrPg%pages)+pages)%pages;
+  return {core:core,pick:pool.slice(mrPg*MR_PAGE,mrPg*MR_PAGE+MR_PAGE),set:[],page:mrPg,pages:pages};
 }
 /* What's been read each day: DayLog "Read" holds a list like "everyday, reflect, pick, kun".
    An older plain "yes" means both Morning read sections. */
@@ -5157,6 +5165,27 @@ function mrItem(p,i,showGroup){
       : (p.details?'<div class="mr-d">'+escH(p.details)+'</div>':'')+(p.astro?'<div class="mr-astro"><span aria-hidden="true">\u2728</span> '+escH(p.astro)+'</div>':'')+mrSitTags(p))+
     '</div><span class="mr-go" aria-hidden="true">\u203a</span></button></li>';
 }
+/* Search across every principle (title, think line, details, keywords, key points, habit, feel-good). */
+var mrQ='';
+function mrSearch(q){
+  mrQ=String(q||'').trim();
+  var sr=document.getElementById('mr-sr'), body=document.getElementById('mr-body'), foot=document.getElementById('mr-foot');
+  if(!sr) return;
+  var on=!!mrQ; sr.hidden=!on; if(body) body.hidden=on; if(foot) foot.hidden=on;
+  var clr=document.getElementById('mr-qx'); if(clr) clr.hidden=!on;
+  if(!on){ sr.innerHTML=''; return; }
+  var terms=mrQ.toLowerCase().split(/\s+/).filter(function(w){ return w.length>1; });
+  if(!terms.length){ sr.innerHTML=''; return; }
+  var F=[['title',6],['quick',3],['keywords',3],['group',2],['details',2],['keyPoints',1],['habit',1],['reframe',1],['situations',1]];
+  var hits=principles.map(function(p){
+    var sc=0, all=terms.every(function(w){
+      var got=0; F.forEach(function(f){ if(String(p[f[0]]||'').toLowerCase().indexOf(w)>=0) got+=f[1]; }); sc+=got; return got>0; });
+    return {p:p,s:all?sc+(p.core?1:0):0};
+  }).filter(function(h){ return h.s>0; }).sort(function(a,b){ return b.s-a.s||a.p.order-b.p.order; });
+  sr.innerHTML='<div class="mr-sec"><div class="mr-h mr-hrow"><span>'+hits.length+' match'+(hits.length===1?'':'es')+' for \u201c'+escH(mrQ)+'\u201d</span></div>'+
+    (hits.length?'<ul class="mr-list mr-feel">'+hits.map(function(h){ return mrItem(h.p,null,true); }).join('')+'</ul>'
+      :'<div class="fd-note">Nothing matches. Try a shorter word, like \u201canger\u201d, \u201csleep\u201d or \u201cjob\u201d.</div>')+'</div>';
+}
 function renderMorningRead(){
   var box=document.getElementById('mr-box'); if(!box) return;
   var body=document.getElementById('mr-body'), meta=document.getElementById('mr-meta');
@@ -5172,6 +5201,7 @@ function renderMorningRead(){
     '<button type="button" class="mr-edit mr-cards" onclick="fcOpen(this)" title="One principle at a time, like flashcards">\ud83c\udccf Cards</button>'+
     '<button type="button" class="mr-edit" onclick="openPrEditor()" title="Edit, reorder and schedule your principles">\u270e Edit</button>';
   box.classList.toggle('done',read&&!mrOpen);
+  if(mrQ) mrSearch(mrQ);
 
   var foot=document.getElementById('mr-foot');
   if(mrSit){
@@ -5195,14 +5225,14 @@ function renderMorningRead(){
       (done?'<button type="button" class="mr-clear" onclick="mrSecOpen[\''+k+'\']=!mrSecOpen[\''+k+'\'];renderMorningRead()">'+(open?'Hide':'Read again')+'</button>':'')+rdBtn(k)+'</div>';
     if(!open) return '<div class="mr-sec mr-sec-done">'+head+'<div class="mr-core-line">'+items.map(function(p){ return escH(p.title); }).join(' \u00b7 ')+'</div></div>';
     return '<div class="mr-sec">'+head+list+
-      (done?'':'<div class="mr-secfoot"><button type="button" class="btn gold rd-big" onclick="rdToggle(\''+k+'\')"'+(ciLoaded?'':' disabled')+'>\u2713 Done reading '+(k==='everyday'?'How I feel':'Today\u2019s reflections')+'</button></div>')+'</div>';
+      (done?'':'<div class="mr-secfoot"><button type="button" class="btn gold rd-big" onclick="rdToggle(\''+k+'\')"'+(ciLoaded?'':' disabled')+'>\u2713 Done reading '+(k==='everyday'?'How I feel':'these')+'</button></div>')+'</div>';
   };
   body.innerHTML=mrSitBar()+
     sec('everyday','\ud83d\udcad How I feel \u2192 how I think',t.core,
       '<ul class="mr-list mr-feel">'+t.core.filter(mrIsFeel).map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>'+
       (t.core.some(function(p){ return !mrIsFeel(p); })?'<div class="mr-sub">\ud83c\udf05 Every day</div><ul class="mr-list mr-feel">'+t.core.filter(function(p){ return !mrIsFeel(p); }).map(function(p){ return mrItem(p,null,false); }).join('')+'</ul>':''))+
-    sec('reflect','Today\u2019s reflections',t.pick,'<ul class="mr-list mr-rot mr-feel">'+t.pick.map(function(p){ return mrItem(p,null,true); }).join('')+'</ul>');
-  if(foot) foot.innerHTML='<div class="mr-foot"><span class="fd-hint">Tap a principle to go deeper. <b>\u270e Edit</b> to change, reorder or schedule them.</span></div>';
+    sec('reflect','More to reflect on'+(t.pages>1?' <span class="mr-pg"><button type="button" data-n="-1" onclick="mrPage(-1)" aria-label="Previous 3">\u2039</button><span>'+(t.page+1)+' / '+t.pages+'</span><button type="button" data-n="1" onclick="mrPage(1)" aria-label="Next 3">\u203a</button></span>':''),t.pick,'<ul class="mr-list mr-rot mr-feel">'+t.pick.map(function(p){ return mrItem(p,null,true); }).join('')+'</ul>');
+  if(foot) foot.innerHTML='<div class="mr-foot"><span class="fd-hint">Tap a principle to go deeper. <b>\u270e Edit</b> to change them, or to make one every-day.</span></div>';
   rdPaint();
 }
 
@@ -5211,14 +5241,25 @@ function renderMorningRead(){
    then Next. Deck = Every day + Today's reflections (or the chosen situation).
    Swipe, arrow keys or the buttons move between cards.
 ═══════════════════════════════════════════════════ */
-var fcDeck=[], fcI=0, fcLastFocus=null, fcTX=null;
+var fcDeck=[], fcI=0, fcLastFocus=null, fcTX=null, fcMoved=null;
+var FC_FEED=[['pick','feed-pick','My pick'],['post','feed-post','Saved post'],['learn','feed-learning','My learning'],
+  ['kun','feed-kundali','Kundali'],['guide','feed-guide','Guide'],['grat','feed-gratitude','Gratitude']];
+/* Feed cards are the real feed elements, moved into the card while it's showing and put back afterwards,
+   so their links, notes, ‹ › and Done keep working. */
+function fcRestore(){
+  if(!fcMoved) return; var x=fcMoved; fcMoved=null;
+  x.el.classList.remove('fc-feed');
+  if(x.next&&x.next.parentNode===x.parent) x.parent.insertBefore(x.el,x.next); else x.parent.appendChild(x.el);
+}
 function fcBuild(){
   if(mrSit) return principles.slice().sort(function(a,b){ return a.order-b.order; })
     .filter(function(p){ return prSits(p).some(function(s){ return sitKey(s)===sitKey(mrSit); }); })
     .map(function(p){ return {p:p,tag:sitIcon(mrSit)+' '+mrSit}; });
   var t=mrToday();
+  var feed=FC_FEED.filter(function(f){ return document.getElementById(f[1]); }).map(function(f){ return {feed:f[1],tag:'My feed \u00b7 '+f[2],k:f[0]}; });
   return t.core.map(function(p){ return {p:p,tag:mrIsFeel(p)?'How I feel today':'Every day',k:'everyday'}; })
-    .concat(t.pick.map(function(p){ return {p:p,tag:'Today’s reflection',k:'reflect'}; }));
+    .concat(t.pick.map(function(p){ return {p:p,tag:'To reflect on',k:'reflect'}; }))
+    .concat(feed);
 }
 /* One saved post per card, different each day. Prefer posts that match the principle's keywords;
    if none match (or all were used by earlier cards), take any unused post. The day number rotates the choice. */
@@ -5229,6 +5270,7 @@ function fcAssignPosts(){
   if(!ps.length) return;
   // pass 1: cards with matching posts (heading words count double), rotating among the best few each day
   fcDeck.forEach(function(c,i){
+    if(!c.p) return;
     var terms=prTerms(c.p);
     var hits=ps.map(function(x,k){ return {k:k,s:2*prScore(terms,x.heading||'')+prScore(terms,x.desc||'')}; })
       .filter(function(h){ return h.s>0&&!used[h.k]; }).sort(function(a,b){ return b.s-a.s||a.k-b.k; });
@@ -5239,7 +5281,7 @@ function fcAssignPosts(){
   // pass 2: the rest get any unused post, different each day
   var free=ps.map(function(x,k){ return k; }).filter(function(k){ return !used[k]; });
   fcDeck.forEach(function(c,i){
-    if(c.post) return;
+    if(c.post||!c.p) return;
     if(!free.length) free=ps.map(function(x,k){ return k; });
     var at=(day*7+i*13)%free.length; c.post=ps[free[at]]; free.splice(at,1);
   });
@@ -5268,11 +5310,12 @@ function fcOpen(btn){
 }
 function fcClose(){
   var m=document.getElementById('fc-modal'); if(!m||m.hidden) return;
+  fcRestore();
   m.hidden=true; document.body.style.overflow='';
   if(fcLastFocus&&fcLastFocus.focus) fcLastFocus.focus();
 }
 function fcGo(n){ var to=fcI+n; if(to<0||to>fcDeck.length) return; fcI=to; fcRender(); }
-function fcMore(){ var c=fcDeck[fcI]; if(!c) return; fcClose(); openPrinciple(c.p.sheetId); }
+function fcMore(){ var c=fcDeck[fcI]; if(!c||!c.p) return; fcClose(); openPrinciple(c.p.sheetId); }
 function fcMarkRead(){
   var ks={}; fcDeck.forEach(function(c){ if(c.k) ks[c.k]=1; });
   Object.keys(ks).forEach(function(k){ if(!rdHas(k)) rdToggle(k); });
@@ -5280,6 +5323,7 @@ function fcMarkRead(){
 }
 function fcRender(){
   var m=document.getElementById('fc-modal'); if(!m) return;
+  fcRestore();
   var N=fcDeck.length, pct=Math.round(Math.min(fcI+1,N)/N*100);
   var bar='<div class="fc-bar" aria-hidden="true"><span style="width:'+(fcI>=N?100:pct)+'%"></span></div>';
   if(fcI>=N){
@@ -5288,11 +5332,24 @@ function fcRender(){
     m.innerHTML='<div class="pr-card fc-card fc-end">'+bar+
       '<div class="fc-endic" aria-hidden="true">🙏</div><h2 class="pr-title">All '+N+' done</h2>'+
       '<p class="fc-endt">Go gently today. Humble, grateful, and kind.</p>'+
-      '<div class="fc-endb">'+(Object.keys(ks).length?(allDone?'<span class="mr-ok">✓ Marked as read today</span>':'<button type="button" class="btn gold" onclick="fcMarkRead()"'+(ciLoaded?'':' disabled')+'>✓ Mark today’s read as done</button>'):'')+
+      '<div class="fc-endb">'+(Object.keys(ks).length?(allDone?'<span class="mr-ok">✓ Marked as read today</span>':'<button type="button" class="btn gold" onclick="fcMarkRead()"'+(ciLoaded?'':' disabled')+'>✓ Mark all as read today</button>'):'')+
       '<button type="button" class="btn" onclick="fcI=0;fcRender()">↺ Start again</button><button type="button" class="btn" onclick="fcClose()">Close</button></div></div>';
     var b=m.querySelector('.fc-endb .btn'); if(b) b.focus(); return;
   }
   var c=fcDeck[fcI], p=c.p;
+  if(c.feed){
+    m.innerHTML='<div class="pr-card fc-card">'+bar+
+      '<div class="pr-top"><div class="pr-grp">'+escH(c.tag)+'</div>'+
+        '<div class="fc-top-r"><span class="fc-n">'+(fcI+1)+' / '+N+'</span><button type="button" class="pr-x" aria-label="Close" onclick="fcClose()">\u00d7</button></div></div>'+
+      '<div class="fc-body fc-feedbody"><div class="fc-slot"></div></div>'+
+      '<div class="fc-nav"><button type="button" class="btn fc-prev" onclick="fcGo(-1)"'+(fcI?'':' disabled')+' aria-label="Previous card">\u2039 Back</button><span></span>'+
+        '<button type="button" class="btn gold fc-next" onclick="fcGo(1)">'+(fcI===N-1?'Finish \u2713':'Next \u203a')+'</button></div></div>';
+    var el=document.getElementById(c.feed), slot=m.querySelector('.fc-slot');
+    if(el&&slot){ fcMoved={el:el,parent:el.parentNode,next:el.nextSibling}; el.classList.add('fc-feed'); slot.appendChild(el); }
+    m.scrollTop=0; fcFit();
+    var nf=m.querySelector('.fc-next'); if(nf) nf.focus({preventScroll:true});
+    return;
+  }
   var essence=p.quick||mrFirst(p.details);
   m.innerHTML='<div class="pr-card fc-card">'+bar+
     '<div class="pr-top"><div class="pr-grp">'+escH(c.tag)+(p.group&&p.group!==c.tag?' · '+escH(p.group):'')+'</div>'+
