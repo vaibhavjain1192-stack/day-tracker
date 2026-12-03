@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261202b';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261204';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -230,6 +230,7 @@ function init(){
       if(Array.isArray(d.principles)) replacePrinciplesFromSheet(d.principles); else loadPrinciplesDirect();
       if(d.improve&&Array.isArray(d.improve.habits)) replaceImproveFromSheet(d.improve); else loadImproveDirect();
       if(Array.isArray(d.myThoughts)) replaceMyThoughtsFromSheet(d.myThoughts); else loadMyThoughtsDirect();
+      if(Array.isArray(d.thoughtFixes)) replaceThoughtFixesFromSheet(d.thoughtFixes); else loadThoughtFixesDirect();
       if(d.monthlyGoals&&Array.isArray(d.monthlyGoals.cats)) replaceMonthlyGoalsFromSheet(d.monthlyGoals); else loadMonthlyGoalsDirect();
       dashKeySet = d.keySet===true ? true : d.keySet===false ? false : null;
       lastBackup = d.lastBackup||'';
@@ -292,6 +293,7 @@ function init(){
         ['getAllPrinciples','principles',replacePrinciplesFromSheet],
         ['getImprove','improve',replaceImproveFromSheet],
         ['getMyThoughts','myThoughts',replaceMyThoughtsFromSheet],
+        ['getThoughtFixes','thoughtFixes',replaceThoughtFixesFromSheet],
         ['getMonthlyGoals','monthlyGoals',replaceMonthlyGoalsFromSheet]
       ];
       if(skipArchives){
@@ -322,6 +324,7 @@ function init(){
       if(!prLoaded) markPrinciplesFailed();
       if(!impLoaded) markImproveFailed();
       if(!mtLoaded) markMyThoughtsFailed();
+      if(!tfLoaded) markThoughtFixesFailed();
       if(!mgLoaded) markMonthlyGoalsFailed();
       // Only call the feed loaded if something for it actually arrived
       if(posts.length||motEntries.length||kunEntries.length||guide.length||gratEntries.length) feedReady=true;
@@ -905,6 +908,7 @@ async function fetchAllPosts(){
 }
 
 function replacePostsFromSheet(s){
+  setTimeout(function(){ try{ renderPostOfDay(); }catch(e){} },0);
   localStorage.removeItem('morning_posts');
   posts=s.map(function(x,i){
     return {id:x.sheetId?parseInt(x.sheetId,10):Date.now()+i,
@@ -5241,7 +5245,7 @@ function renderMorningRead(){
    Swipe, arrow keys or the buttons move between cards.
 ═══════════════════════════════════════════════════ */
 var fcDeck=[], fcI=0, fcLastFocus=null, fcTX=null, fcMoved=null;
-var FC_FEED=[['pick','feed-pick','My pick'],['post','feed-post','Saved post'],['learn','feed-learning','My learning'],
+var FC_FEED=[['pick','feed-pick','My pick'],['learn','feed-learning','My learning'],
   ['kun','feed-kundali','Kundali'],['guide','feed-guide','Guide'],['grat','feed-gratitude','Gratitude']];
 /* Feed cards are the real feed elements, moved into the card while it's showing and put back afterwards,
    so their links, notes, ‹ › and Done keep working. */
@@ -5621,6 +5625,86 @@ async function mtDelete(id){
   var ok=await postToSheet({sheet:'MyThoughts',action:'delete',sheetId:id});
   if(!ok){ myThoughts.push(x); renderMyThoughts(); showToast(LAST_SHEET_ERROR||'Couldn’t delete.','error'); }
 }
+/* ═══════════════════════════════════════════════════
+   THOUGHT → HOW TO AVOID (Morning tab, below the Morning read). Sheet: ThoughtFixes.
+═══════════════════════════════════════════════════ */
+var thoughtFixes=[], tfLoaded=false, tfUnsupported=false, tfFailed=false, tfEditId='', tfAll=false;
+function replaceThoughtFixesFromSheet(rows){
+  if(!Array.isArray(rows)) return;
+  tfLoaded=true; tfUnsupported=false; tfFailed=false; thoughtFixes=rows.slice(); renderThoughtFixes();
+}
+async function loadThoughtFixesDirect(){
+  var r=await sheetFetch(WORKER_URL+'?action=getThoughtFixes',null,20000);
+  if(r&&r.status==='ok'&&Array.isArray(r.thoughtFixes)){ replaceThoughtFixesFromSheet(r.thoughtFixes); return; }
+  if(!tfLoaded){ tfUnsupported=true; renderThoughtFixes(); }
+}
+function markThoughtFixesFailed(){ if(tfLoaded||tfUnsupported) return; tfFailed=true; renderThoughtFixes(); }
+async function tfSave(inPlace){
+  var pre=inPlace?'tf-e-':'tf-';
+  var t=((document.getElementById(pre+'thought')||{}).value||'').trim(), a=((document.getElementById(pre+'avoid')||{}).value||'').trim();
+  if(!t){ showToast('Write the thought first.','error'); document.getElementById(pre+'thought').focus(); return; }
+  if(!inPlace) tfEditId='';
+  var x=tfEditId?thoughtFixes.find(function(y){ return y.sheetId===tfEditId; }):null, old=x?Object.assign({},x):null;
+  if(x){ x.thought=t; x.avoid=a; } else { x={sheetId:'tf'+Date.now(),date:isoToday(),thought:t,avoid:a}; thoughtFixes.push(x); }
+  tfEditId=''; renderThoughtFixes();
+  var ok=await postToSheet({sheet:'ThoughtFixes',sheetId:x.sheetId,date:x.date,thought:x.thought,avoid:x.avoid});
+  if(!ok){ if(old) Object.assign(x,old); else thoughtFixes=thoughtFixes.filter(function(y){ return y!==x; }); renderThoughtFixes(); showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
+  showToast('Saved ✓','success');
+}
+function tfEdit(id){ tfEditId=id; tfAll=true; renderThoughtFixes(); var t=document.getElementById('tf-e-thought'); if(t){ t.focus(); t.scrollIntoView({block:'center',behavior:'smooth'}); } }
+async function tfDelete(id){
+  var x=thoughtFixes.find(function(y){ return y.sheetId===id; }); if(!x) return;
+  if(!confirm('Delete this?')) return;
+  thoughtFixes=thoughtFixes.filter(function(y){ return y!==x; }); renderThoughtFixes();
+  var ok=await postToSheet({sheet:'ThoughtFixes',action:'delete',sheetId:id});
+  if(!ok){ thoughtFixes.push(x); renderThoughtFixes(); showToast(LAST_SHEET_ERROR||'Couldn’t delete.','error'); }
+}
+function renderThoughtFixes(){
+  var box=document.getElementById('tf-body'); if(!box) return;
+  var badge=document.getElementById('badge-tf');
+  if(tfUnsupported){ box.innerHTML='<div class="fd-note">This needs the updated <b>Code.gs</b>. Deploy it, then reload.</div>'; return; }
+  if(!tfLoaded){ box.innerHTML='<div class="fd-note">'+(tfFailed?'Couldn’t load. Reload the page to try again.':'Loading…')+'</div>'; return; }
+  if(badge) badge.textContent=thoughtFixes.length||'';
+  var list=thoughtFixes.slice().sort(function(a,b){ return (b.date||'').localeCompare(a.date||'')||b.sheetId.localeCompare(a.sheetId); });
+  var lim=tfAll?list.length:5;
+  box.innerHTML='<div class="mt-form tf-form">'+
+      '<label class="pe-f"><span>Thought</span><textarea class="sin" id="tf-thought" rows="2" placeholder="e.g. I felt ignored in the team call and got angry"></textarea></label>'+
+      '<label class="pe-f"><span>How to avoid</span><textarea class="sin" id="tf-avoid" rows="2" placeholder="e.g. Take one breath, ask a question, raise it calmly later"></textarea></label>'+
+      '<div class="ty-foot"><button type="button" class="btn gold" onclick="tfSave()">Add</button></div></div>'+
+    (list.length?'<ul class="mt-list tf-list">'+list.slice(0,lim).map(function(x){
+      if(x.sheetId===tfEditId) return '<li class="mt-item mt-editing"><div class="mt-top"><span class="mt-date">Editing · '+(x.date?feedDate(x.date):'')+'</span></div>'+
+        '<label class="pe-f"><span>Thought</span><textarea class="sin" id="tf-e-thought" rows="2">'+escH(x.thought)+'</textarea></label>'+
+        '<label class="pe-f"><span>How to avoid</span><textarea class="sin" id="tf-e-avoid" rows="2">'+escH(x.avoid)+'</textarea></label>'+
+        '<div class="ty-foot"><button type="button" class="btn" onclick="tfEditId=\'\';renderThoughtFixes()">Cancel</button><button type="button" class="btn gold" onclick="tfSave(true)">Save changes</button></div></li>';
+      return '<li class="mt-item"><div class="mt-top"><span class="mt-date">'+(x.date?feedDate(x.date):'')+'</span>'+
+        '<span class="imp-la"><button type="button" class="mt-editbtn" aria-label="Edit" onclick="tfEdit('+jsArg(x.sheetId)+')">✎ Edit</button>'+
+        '<button type="button" class="rt-mini del" aria-label="Delete" onclick="tfDelete('+jsArg(x.sheetId)+')">×</button></span></div>'+
+        '<div class="tf-row"><span class="tf-l">Thought</span><div class="mt-t">'+escH(x.thought)+'</div></div>'+
+        (x.avoid?'<div class="tf-row tf-fix"><span class="tf-l">How to avoid</span><div>'+escH(x.avoid)+'</div></div>':'')+'</li>'; }).join('')+'</ul>'+
+      (list.length>lim?'<button type="button" class="pr-more" onclick="tfAll=true;renderThoughtFixes()">Show all '+list.length+'</button>':'')
+    :'<div class="fd-note">Nothing yet. Write a thought that bothered you and how you’ll handle it next time.</div>');
+}
+
+/* ═══════════════════════════════════════════════════
+   POST FOR TODAY (above the Morning read): one saved post, picked by the date; ‹ › to browse.
+═══════════════════════════════════════════════════ */
+var pdOff=0;
+function pdList(){ return (posts||[]).filter(function(x){ return x&&(x.heading||x.desc); }); }
+function pdMove(n){ pdOff+=n; renderPostOfDay(); var b=document.querySelector('#pd-box .pd-nav button[data-n="'+n+'"]'); if(b) b.focus(); }
+function renderPostOfDay(){
+  var box=document.getElementById('pd-box'); if(!box) return;
+  var ps=pdList(); if(!ps.length){ box.hidden=true; return; }
+  box.hidden=false;
+  var day=mrDayNo(isoToday()), base=(day*37)%ps.length, i=(((base+pdOff)%ps.length)+ps.length)%ps.length, x=ps[i];
+  var safe=/^https?:\/\//i.test(x.url||''), d=String(x.desc||'').trim();
+  box.innerHTML='<div class="pd-top"><span class="pd-lbl">📌 Post for today</span>'+
+      '<span class="pd-nav"><button type="button" data-n="-1" onclick="pdMove(-1)" aria-label="Previous post">‹</button>'+
+      '<span>'+(pdOff?(i+1)+' / '+ps.length:'Today')+'</span><button type="button" data-n="1" onclick="pdMove(1)" aria-label="Next post">›</button></span></div>'+
+    '<h3 class="pd-h">'+escH(x.heading||'')+'</h3>'+
+    (d&&x.heading?'<p class="pd-d">'+escH(d)+'</p>':'')+
+    (safe?'<a class="pr-link" href="'+escH(x.url)+'" target="_blank" rel="noopener">Open post ↗</a>':'');
+}
+
 function renderMyThoughts(){
   var box=document.getElementById('mt-body'); if(!box) return;
   var badge=document.getElementById('badge-mythoughts');
