@@ -1999,3 +1999,26 @@ a.fc-post-h:hover{text-decoration:underline}
 @media (pointer:coarse){ .mr-pg button{width:34px;height:34px} }
 .mr-hrow .mr-pg{margin-left:10px}
 .mr-hrow .mr-hdone{white-space:nowrap}
+
+/* Dec 4: Post for today + Thought → how to avoid */
+.pd,.tf{background:var(--card,var(--surface));border:1px solid var(--border);border-radius:var(--rlg,14px);padding:14px 16px;margin:0 0 14px}
+.pd[hidden]{display:none}
+.pd{border-color:rgba(224,123,123,.35)}
+.pd-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.pd-lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#E79B9B}
+.pd-nav{display:inline-flex;align-items:center;gap:4px}
+.pd-nav button{width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text-1);font-size:16px;cursor:pointer}
+.pd-nav button:hover{border-color:var(--gold);color:var(--gold)}
+.pd-nav button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.pd-nav span{font-size:11px;color:var(--text-3);min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.pd-h{font-family:var(--fb);font-size:16px;font-weight:600;line-height:1.35;color:var(--text-1);margin:0}
+.pd-d{margin:6px 0 0;font-size:14px;line-height:1.55;color:var(--text-2);white-space:pre-line;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.pd .pr-link{display:inline-block;margin-top:8px}
+.tf{margin-top:14px}
+.tf-hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.tf-title{font-family:var(--fd,var(--fb));font-size:18px;margin:0;color:var(--text-1)}
+.tf-row{display:flex;flex-direction:column;gap:1px;margin-top:4px}
+.tf-l{font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3)}
+.tf-fix{padding:6px 10px;border-radius:7px;background:rgba(107,191,142,.08);border:1px solid rgba(107,191,142,.3);color:var(--text-1);font-size:13.5px;line-height:1.45}
+.tf-fix .tf-l{color:#9fd3b5}
+@media (pointer:coarse){ .pd-nav button{width:36px;height:36px} }
