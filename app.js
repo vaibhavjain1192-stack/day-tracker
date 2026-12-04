@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261204';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261204b';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -231,6 +231,8 @@ function init(){
       if(d.improve&&Array.isArray(d.improve.habits)) replaceImproveFromSheet(d.improve); else loadImproveDirect();
       if(Array.isArray(d.myThoughts)) replaceMyThoughtsFromSheet(d.myThoughts); else loadMyThoughtsDirect();
       if(Array.isArray(d.thoughtFixes)) replaceThoughtFixesFromSheet(d.thoughtFixes); else loadThoughtFixesDirect();
+      if(d.settings&&typeof d.settings==='object') replaceSettingsFromSheet(d.settings); else loadSettingsDirect();
+      try{ renderGodGrat(); }catch(e){}
       if(d.monthlyGoals&&Array.isArray(d.monthlyGoals.cats)) replaceMonthlyGoalsFromSheet(d.monthlyGoals); else loadMonthlyGoalsDirect();
       dashKeySet = d.keySet===true ? true : d.keySet===false ? false : null;
       lastBackup = d.lastBackup||'';
@@ -1479,6 +1481,7 @@ function gratCardHTML(e){
 }
 
 function renderGratitude(){
+  try{ renderGodGrat(); }catch(e){}
   var search=(document.getElementById('grat-search').value||'').toLowerCase().trim();
   var sort=document.getElementById('grat-sort').value;
   var list=gratEntries.slice();
@@ -5626,9 +5629,91 @@ async function mtDelete(id){
   if(!ok){ myThoughts.push(x); renderMyThoughts(); showToast(LAST_SHEET_ERROR||'Couldn’t delete.','error'); }
 }
 /* ═══════════════════════════════════════════════════
+   MY 3 THOUGHTS (top of the Morning tab): stay the same every day until changed.
+   Saved in the Settings sheet as pinThoughts (JSON list); a local copy shows them instantly.
+═══════════════════════════════════════════════════ */
+var appSettings={}, stLoaded=false, pinEditing=false;
+document.addEventListener('DOMContentLoaded',function(){ try{ renderPins(); renderGodGrat(); }catch(e){} });
+function pinGet(){ try{ var v=JSON.parse(appSettings.pinThoughts||localStorage.getItem('pin_thoughts')||'[]'); return Array.isArray(v)?v.slice(0,3):[]; }catch(e){ return []; } }
+function replaceSettingsFromSheet(o){
+  if(!o||typeof o!=='object') return; appSettings=o; stLoaded=true;
+  if(o.pinThoughts!=null){ try{ localStorage.setItem('pin_thoughts',o.pinThoughts); }catch(e){} }
+  renderPins();
+}
+async function loadSettingsDirect(){
+  var r=await sheetFetch(WORKER_URL+'?action=getSettings',null,20000);
+  if(r&&r.status==='ok'&&r.settings) replaceSettingsFromSheet(r.settings); else { stLoaded=true; renderPins(); }
+}
+async function pinSave(){
+  var v=[1,2,3].map(function(i){ return ((document.getElementById('pin-'+i)||{}).value||'').trim(); }).filter(Boolean);
+  var old=appSettings.pinThoughts, val=JSON.stringify(v);
+  appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
+  pinEditing=false; renderPins();
+  var ok=await postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
+  if(!ok){ appSettings.pinThoughts=old; try{ localStorage.setItem('pin_thoughts',old||'[]'); }catch(e){} pinEditing=true; renderPins(); showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
+  showToast('Saved ✓','success');
+}
+function pinEdit(on){ pinEditing=on; renderPins(); if(on){ var f=document.getElementById('pin-1'); if(f) f.focus(); } }
+function renderPins(){
+  var box=document.getElementById('pin-box'); if(!box) return;
+  var v=pinGet(), edit=pinEditing||!v.length;
+  var head='<div class="pin-top"><span class="pin-lbl">💭 My 3 thoughts</span>'+
+    (!edit?'<button type="button" class="mt-editbtn" onclick="pinEdit(true)" aria-label="Change my 3 thoughts">✎ Edit</button>':'')+'</div>';
+  if(edit){
+    box.innerHTML=head+'<div class="pin-form">'+[1,2,3].map(function(i){
+        return '<input class="sin" id="pin-'+i+'" maxlength="160" value="'+escH(v[i-1]||'')+'" placeholder="Thought '+i+(i===1?' (e.g. Today is Yours, God. I do my part.)':'')+'" aria-label="Thought '+i+'" onkeydown="if(event.key===\'Enter\')pinSave()">';
+      }).join('')+
+      '<div class="ty-foot">'+(v.length?'<button type="button" class="btn" onclick="pinEdit(false)">Cancel</button>':'')+
+      '<button type="button" class="btn gold" onclick="pinSave()">Save</button></div>'+
+      '<div class="fd-hint">These stay here every day until you change them.</div></div>';
+    return;
+  }
+  box.innerHTML=head+'<ol class="pin-list">'+v.map(function(t){ return '<li>'+escH(t)+'</li>'; }).join('')+'</ol>';
+}
+
+/* ═══════════════════════════════════════════════════
+   GRATEFUL TO GOD TODAY (below the Morning read): one line, saved as today's entry in the Gratitude sheet.
+   If today already has a Gratitude entry, this shows and edits its first line.
+═══════════════════════════════════════════════════ */
+var ggEditing=false;
+function ggToday(){ var t=isoToday(); return (gratEntries||[]).find(function(e){ return e.dateISO===t; })||null; }
+function ggEdit(on){ ggEditing=on; renderGodGrat(); if(on){ var f=document.getElementById('gg-in'); if(f){ f.focus(); f.select(); } } }
+async function ggSave(){
+  var f=document.getElementById('gg-in'), txt=f?f.value.trim():'';
+  if(!txt){ showToast('Write one thing first.','error'); if(f) f.focus(); return; }
+  var e=ggToday(), ok;
+  if(e){
+    var prev=e.items.slice(); e.items=[txt].concat(e.items.slice(1)); saveGratitude(); ggEditing=false; renderGodGrat();
+    ok=await postToSheet({sheet:'Gratitude',action:'edit_gratitude',sheetId:e.sheetId||'',dateISO:e.dateISO,item1:e.items[0]||'',item2:e.items[1]||'',item3:e.items[2]||'',emotion:e.emotion||''});
+    if(!ok){ e.items=prev; saveGratitude(); }
+  } else {
+    var now=new Date(), gid=String(Date.now());
+    e={id:Date.now(),timestamp:Date.now(),sheetId:gid,dateISO:isoToday(),date:now.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}),items:[txt],emotion:'grateful'};
+    gratEntries.unshift(e); saveGratitude(); ggEditing=false; renderGodGrat();
+    ok=await postToSheet({sheet:'Gratitude',sheetId:gid,date:e.date,dateISO:e.dateISO,item1:txt,item2:'',item3:'',emotion:'grateful'});
+    if(!ok){ gratEntries=gratEntries.filter(function(x){ return x!==e; }); saveGratitude(); }
+  }
+  if(!ok){ ggEditing=true; renderGodGrat(); showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
+  try{ updateGratStats(); renderGratitude(); }catch(x){}
+  showToast('Thank you, God 🙏','success');
+}
+function renderGodGrat(){
+  var box=document.getElementById('gg-box'); if(!box) return;
+  var e=ggToday(), cur=e&&e.items&&e.items[0]?e.items[0]:'', edit=ggEditing||!cur;
+  box.innerHTML='<div class="pin-top"><span class="gg-lbl">🙏 Grateful to God today</span>'+
+    (!edit?'<button type="button" class="mt-editbtn" onclick="ggEdit(true)" aria-label="Change today’s gratitude">✎ Edit</button>':'')+'</div>'+
+    (edit?'<div class="gg-form"><input class="sin" id="gg-in" maxlength="200" value="'+escH(cur)+'" placeholder="One thing I’m grateful to God for today…" aria-label="One thing I’m grateful to God for today" onkeydown="if(event.key===\'Enter\')ggSave()">'+
+        (cur?'<button type="button" class="btn" onclick="ggEdit(false)">Cancel</button>':'')+'<button type="button" class="btn gold" onclick="ggSave()">Save</button></div>'
+      :'<p class="gg-t">'+escH(cur)+'</p>');
+}
+
+/* ═══════════════════════════════════════════════════
    THOUGHT → HOW TO AVOID (Morning tab, below the Morning read). Sheet: ThoughtFixes.
 ═══════════════════════════════════════════════════ */
-var thoughtFixes=[], tfLoaded=false, tfUnsupported=false, tfFailed=false, tfEditId='', tfAll=false;
+var thoughtFixes=[], tfLoaded=false, tfUnsupported=false, tfFailed=false, tfEditId='', tfPg=0, TF_PAGE=5;
+function tfOpen(){ try{ return localStorage.getItem('tf_open')!=='0'; }catch(e){ return true; } }
+function tfToggle(){ try{ localStorage.setItem('tf_open',tfOpen()?'0':'1'); }catch(e){} renderThoughtFixes(); }
+function tfMove(n){ tfPg+=n; renderThoughtFixes(); var b=document.querySelector('#tf-body .tf-pg button[data-n="'+n+'"]'); if(b) b.focus(); }
 function replaceThoughtFixesFromSheet(rows){
   if(!Array.isArray(rows)) return;
   tfLoaded=true; tfUnsupported=false; tfFailed=false; thoughtFixes=rows.slice(); renderThoughtFixes();
@@ -5651,7 +5736,7 @@ async function tfSave(inPlace){
   if(!ok){ if(old) Object.assign(x,old); else thoughtFixes=thoughtFixes.filter(function(y){ return y!==x; }); renderThoughtFixes(); showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
   showToast('Saved ✓','success');
 }
-function tfEdit(id){ tfEditId=id; tfAll=true; renderThoughtFixes(); var t=document.getElementById('tf-e-thought'); if(t){ t.focus(); t.scrollIntoView({block:'center',behavior:'smooth'}); } }
+function tfEdit(id){ tfEditId=id; var L=tfSorted(), i=L.findIndex(function(x){ return x.sheetId===id; }); if(i>=0) tfPg=Math.floor(i/TF_PAGE); renderThoughtFixes(); var t=document.getElementById('tf-e-thought'); if(t){ t.focus(); t.scrollIntoView({block:'center',behavior:'smooth'}); } }
 async function tfDelete(id){
   var x=thoughtFixes.find(function(y){ return y.sheetId===id; }); if(!x) return;
   if(!confirm('Delete this?')) return;
@@ -5659,19 +5744,26 @@ async function tfDelete(id){
   var ok=await postToSheet({sheet:'ThoughtFixes',action:'delete',sheetId:id});
   if(!ok){ thoughtFixes.push(x); renderThoughtFixes(); showToast(LAST_SHEET_ERROR||'Couldn’t delete.','error'); }
 }
+function tfSorted(){ return thoughtFixes.slice().sort(function(a,b){ return (b.date||'').localeCompare(a.date||'')||b.sheetId.localeCompare(a.sheetId); }); }
 function renderThoughtFixes(){
   var box=document.getElementById('tf-body'); if(!box) return;
   var badge=document.getElementById('badge-tf');
   if(tfUnsupported){ box.innerHTML='<div class="fd-note">This needs the updated <b>Code.gs</b>. Deploy it, then reload.</div>'; return; }
   if(!tfLoaded){ box.innerHTML='<div class="fd-note">'+(tfFailed?'Couldn’t load. Reload the page to try again.':'Loading…')+'</div>'; return; }
   if(badge) badge.textContent=thoughtFixes.length||'';
-  var list=thoughtFixes.slice().sort(function(a,b){ return (b.date||'').localeCompare(a.date||'')||b.sheetId.localeCompare(a.sheetId); });
-  var lim=tfAll?list.length:5;
+  var open=tfOpen(), hb=document.getElementById('tf-hdbtn');
+  if(hb){ hb.setAttribute('aria-expanded',open); hb.classList.toggle('open',open); }
+  if(!open){ box.innerHTML=''; box.hidden=true; return; }
+  box.hidden=false;
+  var list=tfSorted(), pages=Math.max(1,Math.ceil(list.length/TF_PAGE));
+  tfPg=((tfPg%pages)+pages)%pages;
+  var shown=list.slice(tfPg*TF_PAGE,tfPg*TF_PAGE+TF_PAGE);
   box.innerHTML='<div class="mt-form tf-form">'+
       '<label class="pe-f"><span>Thought</span><textarea class="sin" id="tf-thought" rows="2" placeholder="e.g. I felt ignored in the team call and got angry"></textarea></label>'+
       '<label class="pe-f"><span>How to avoid</span><textarea class="sin" id="tf-avoid" rows="2" placeholder="e.g. Take one breath, ask a question, raise it calmly later"></textarea></label>'+
       '<div class="ty-foot"><button type="button" class="btn gold" onclick="tfSave()">Add</button></div></div>'+
-    (list.length?'<ul class="mt-list tf-list">'+list.slice(0,lim).map(function(x){
+    (list.length>TF_PAGE?'<div class="tf-pg"><button type="button" data-n="-1" onclick="tfMove(-1)" aria-label="Previous 5">\u2039</button><span>'+(tfPg*TF_PAGE+1)+'\u2013'+(tfPg*TF_PAGE+shown.length)+' of '+list.length+'</span><button type="button" data-n="1" onclick="tfMove(1)" aria-label="Next 5">\u203a</button></div>':'')+
+    (list.length?'<ul class="mt-list tf-list">'+shown.map(function(x){
       if(x.sheetId===tfEditId) return '<li class="mt-item mt-editing"><div class="mt-top"><span class="mt-date">Editing · '+(x.date?feedDate(x.date):'')+'</span></div>'+
         '<label class="pe-f"><span>Thought</span><textarea class="sin" id="tf-e-thought" rows="2">'+escH(x.thought)+'</textarea></label>'+
         '<label class="pe-f"><span>How to avoid</span><textarea class="sin" id="tf-e-avoid" rows="2">'+escH(x.avoid)+'</textarea></label>'+
@@ -5681,7 +5773,7 @@ function renderThoughtFixes(){
         '<button type="button" class="rt-mini del" aria-label="Delete" onclick="tfDelete('+jsArg(x.sheetId)+')">×</button></span></div>'+
         '<div class="tf-row"><span class="tf-l">Thought</span><div class="mt-t">'+escH(x.thought)+'</div></div>'+
         (x.avoid?'<div class="tf-row tf-fix"><span class="tf-l">How to avoid</span><div>'+escH(x.avoid)+'</div></div>':'')+'</li>'; }).join('')+'</ul>'+
-      (list.length>lim?'<button type="button" class="pr-more" onclick="tfAll=true;renderThoughtFixes()">Show all '+list.length+'</button>':'')
+''
     :'<div class="fd-note">Nothing yet. Write a thought that bothered you and how you’ll handle it next time.</div>');
 }
 
