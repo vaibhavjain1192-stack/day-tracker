@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261204">
+<link rel="stylesheet" href="styles.css?v=20261204b">
 </head>
 <body>
 <div class="toast" id="toast"></div>
@@ -42,6 +42,8 @@
   <div class="key-warn" id="key-warn" hidden role="status">&#9888;&#65039; <span>Your data isn't protected yet: anyone with this page's address can read it.</span><button type="button" class="btn gold" onclick="openSettings()">Set up a key</button><button type="button" class="btn" onclick="dismissKeyWarning()">Later</button></div>
   <div class="mantra"><div class="mantra-q" id="mantra-text">"..."</div><div class="mantra-src" id="mantra-source"></div></div>
   <div class="sleep-row" id="sleep-row" hidden></div>
+  <section class="pin" id="pin-box" aria-label="My 3 thoughts"></section>
+
   <section class="pd" id="pd-box" aria-label="Post for today" hidden></section>
 
   <section class="mr" id="mr-box" aria-labelledby="mr-title">
@@ -102,8 +104,10 @@
     </div>
   </section>
 
+  <section class="gg" id="gg-box" aria-label="Grateful to God today"></section>
+
   <section class="tf" id="tf-box" aria-labelledby="tf-title">
-    <div class="tf-hd"><h2 class="tf-title" id="tf-title">&#129504; Thought &rarr; how to avoid</h2><span class="sec-badge" id="badge-tf"></span></div>
+    <h2 class="tf-hd-h"><button type="button" class="tf-hd" id="tf-hdbtn" aria-expanded="true" aria-controls="tf-body" onclick="tfToggle()"><span class="tf-title" id="tf-title">&#129504; Thought &rarr; how to avoid</span><span class="sec-badge" id="badge-tf"></span><span class="tf-car" aria-hidden="true">&#9662;</span></button></h2>
     <div id="tf-body"><div class="fd-note">Loading&hellip;</div></div>
   </section>
   <section class="feed" id="feed" aria-labelledby="feed-title" hidden>
@@ -538,12 +542,12 @@
   <div class="set-panel"><div class="set-head"><h2 id="set-title">Settings</h2><button type="button" class="set-x" onclick="closeSettings()" aria-label="Close">&times;</button></div>
   <div id="set-body"></div></div>
 </div>
-<script src="app.js?v=20261204"></script>
+<script src="app.js?v=20261204b"></script>
 <script>
 /* If GitHub served an older app.js than this page expects (one file went live before the other,
    or the browser cached it), fetch fresh copies and reload once. */
 (function(){
-  var want='20261204';
+  var want='20261204b';
   if(window.APP_VER===want) { try{ sessionStorage.removeItem('ver_retry'); }catch(e){} return; }
   try{ if(sessionStorage.getItem('ver_retry')===want) return; sessionStorage.setItem('ver_retry',want); }catch(e){ return; }
   Promise.all(['app.js?v='+want,'styles.css?v='+want,'app.js','index.html'].map(function(u){ return fetch(u,{cache:'reload'}).catch(function(){}); }))
