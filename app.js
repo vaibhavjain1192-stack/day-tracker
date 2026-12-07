@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261204b';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261207';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -910,7 +910,7 @@ async function fetchAllPosts(){
 }
 
 function replacePostsFromSheet(s){
-  setTimeout(function(){ try{ renderPostOfDay(); }catch(e){} },0);
+  setTimeout(function(){ try{ renderPostOfDay(); if(!pinEditing) renderPins(); }catch(e){} },0);
   localStorage.removeItem('morning_posts');
   posts=s.map(function(x,i){
     return {id:x.sheetId?parseInt(x.sheetId,10):Date.now()+i,
@@ -5634,7 +5634,14 @@ async function mtDelete(id){
 ═══════════════════════════════════════════════════ */
 var appSettings={}, stLoaded=false, pinEditing=false;
 document.addEventListener('DOMContentLoaded',function(){ try{ renderPins(); renderGodGrat(); }catch(e){} });
-function pinGet(){ try{ var v=JSON.parse(appSettings.pinThoughts||localStorage.getItem('pin_thoughts')||'[]'); return Array.isArray(v)?v.slice(0,3):[]; }catch(e){ return []; } }
+/* Each thought: {t:text, p:post id or ''}. Older saves were plain strings; they still load. */
+var PIN_MAX=12, pinDraft=null, pinAuto=false;
+function pinGet(){
+  try{ var v=JSON.parse(appSettings.pinThoughts||localStorage.getItem('pin_thoughts')||'[]'); if(!Array.isArray(v)) return [];
+    return v.map(function(x){ return typeof x==='string'?{t:x,p:''}:{t:String(x&&x.t||''),p:String(x&&x.p||'')}; }).filter(function(x){ return x.t; }); }catch(e){ return []; }
+}
+function pinPostKey(x){ return String(x.sheetId||x.id||''); }
+function pinPost(id){ if(!id) return null; return (posts||[]).find(function(x){ return pinPostKey(x)===id; })||null; }
 function replaceSettingsFromSheet(o){
   if(!o||typeof o!=='object') return; appSettings=o; stLoaded=true;
   if(o.pinThoughts!=null){ try{ localStorage.setItem('pin_thoughts',o.pinThoughts); }catch(e){} }
@@ -5644,33 +5651,62 @@ async function loadSettingsDirect(){
   var r=await sheetFetch(WORKER_URL+'?action=getSettings',null,20000);
   if(r&&r.status==='ok'&&r.settings) replaceSettingsFromSheet(r.settings); else { stLoaded=true; renderPins(); }
 }
+function pinReadDraft(){
+  if(!pinDraft) return;
+  pinDraft.forEach(function(d,i){
+    var t=document.getElementById('pin-t-'+i), s=document.getElementById('pin-p-'+i);
+    if(t) d.t=t.value; if(s) d.p=s.value;
+  });
+}
+function pinAdd(){ pinReadDraft(); if(pinDraft.length>=PIN_MAX){ showToast('That’s the most for now ('+PIN_MAX+').','error'); return; } pinDraft.push({t:'',p:''}); renderPins(); var f=document.getElementById('pin-t-'+(pinDraft.length-1)); if(f) f.focus(); }
+function pinRemove(i){ pinReadDraft(); pinDraft.splice(i,1); if(!pinDraft.length) pinDraft.push({t:'',p:''}); renderPins(); }
 async function pinSave(){
-  var v=[1,2,3].map(function(i){ return ((document.getElementById('pin-'+i)||{}).value||'').trim(); }).filter(Boolean);
+  pinReadDraft();
+  var v=(pinDraft||[]).map(function(d){ return {t:String(d.t||'').trim(),p:String(d.p||'')}; }).filter(function(d){ return d.t; });
   var old=appSettings.pinThoughts, val=JSON.stringify(v);
   appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
-  pinEditing=false; renderPins();
+  pinEditing=false; pinDraft=null; pinAuto=false; renderPins();
   var ok=await postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
-  if(!ok){ appSettings.pinThoughts=old; try{ localStorage.setItem('pin_thoughts',old||'[]'); }catch(e){} pinEditing=true; renderPins(); showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
+  if(!ok){ appSettings.pinThoughts=old; try{ localStorage.setItem('pin_thoughts',old||'[]'); }catch(e){} pinEdit(true); showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
   showToast('Saved ✓','success');
 }
-function pinEdit(on){ pinEditing=on; renderPins(); if(on){ var f=document.getElementById('pin-1'); if(f) f.focus(); } }
+function pinEdit(on){
+  pinAuto=false; pinEditing=on; pinDraft=on?pinGet().map(function(x){ return {t:x.t,p:x.p}; }):null;
+  if(on&&!pinDraft.length) pinDraft.push({t:'',p:''});
+  renderPins(); if(on){ var f=document.getElementById('pin-t-0'); if(f) f.focus(); }
+}
+function pinToggle(i){ var el=document.getElementById('pin-pd-'+i), b=document.getElementById('pin-pb-'+i); if(!el) return; el.hidden=!el.hidden; if(b) b.setAttribute('aria-expanded',!el.hidden); }
 function renderPins(){
   var box=document.getElementById('pin-box'); if(!box) return;
-  var v=pinGet(), edit=pinEditing||!v.length;
-  var head='<div class="pin-top"><span class="pin-lbl">💭 My 3 thoughts</span>'+
-    (!edit?'<button type="button" class="mt-editbtn" onclick="pinEdit(true)" aria-label="Change my 3 thoughts">✎ Edit</button>':'')+'</div>';
-  if(edit){
-    box.innerHTML=head+'<div class="pin-form">'+[1,2,3].map(function(i){
-        return '<input class="sin" id="pin-'+i+'" maxlength="160" value="'+escH(v[i-1]||'')+'" placeholder="Thought '+i+(i===1?' (e.g. Today is Yours, God. I do my part.)':'')+'" aria-label="Thought '+i+'" onkeydown="if(event.key===\'Enter\')pinSave()">';
+  var v=pinGet();
+  if(pinAuto&&v.length){ pinEditing=false; pinDraft=null; pinAuto=false; }
+  if(!pinEditing&&!v.length){ pinEditing=true; pinAuto=true; pinDraft=[{t:'',p:''},{t:'',p:''},{t:'',p:''}]; }
+  var head='<div class="pin-top"><span class="pin-lbl">💭 My thoughts</span>'+
+    (!pinEditing?'<button type="button" class="mt-editbtn" onclick="pinEdit(true)" aria-label="Change my thoughts">✎ Edit</button>':'')+'</div>';
+  if(pinEditing){
+    var ps=(posts||[]).filter(function(x){ return x&&x.heading; });
+    var opts=function(sel){ return '<option value="">📌 Link a saved post (optional)</option>'+ps.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'…':x.heading;
+      return '<option value="'+escH(k)+'"'+(k===sel?' selected':'')+'>'+escH(h)+'</option>'; }).join(''); };
+    box.innerHTML=head+'<div class="pin-form">'+pinDraft.map(function(d,i){
+        return '<div class="pin-row"><span class="pin-n">'+(i+1)+'</span><div class="pin-fields">'+
+          '<input class="sin" id="pin-t-'+i+'" maxlength="160" value="'+escH(d.t||'')+'" placeholder="'+(i===0?'e.g. Today is Yours, God. I do my part.':'Thought '+(i+1))+'" aria-label="Thought '+(i+1)+'" onkeydown="if(event.key===\'Enter\')pinSave()">'+
+          (ps.length?'<select class="sin pin-sel" id="pin-p-'+i+'" aria-label="Saved post for thought '+(i+1)+'">'+opts(d.p)+'</select>':'')+'</div>'+
+          '<button type="button" class="pin-x" onclick="pinRemove('+i+')" aria-label="Remove thought '+(i+1)+'">−</button></div>';
       }).join('')+
-      '<div class="ty-foot">'+(v.length?'<button type="button" class="btn" onclick="pinEdit(false)">Cancel</button>':'')+
+      '<div class="ty-foot pin-foot"><button type="button" class="btn pin-add" onclick="pinAdd()"'+(pinDraft.length>=PIN_MAX?' disabled':'')+'>+ Add thought</button><span class="pin-sp"></span>'+
+      (v.length?'<button type="button" class="btn" onclick="pinEdit(false)">Cancel</button>':'')+
       '<button type="button" class="btn gold" onclick="pinSave()">Save</button></div>'+
       '<div class="fd-hint">These stay here every day until you change them.</div></div>';
     return;
   }
-  box.innerHTML=head+'<ol class="pin-list">'+v.map(function(t){ return '<li>'+escH(t)+'</li>'; }).join('')+'</ol>';
+  box.innerHTML=head+'<ol class="pin-list">'+v.map(function(x,i){
+    var p=pinPost(x.p), d=p?String(p.desc||'').trim():'', u=p&&/^https?:\/\//i.test(p.url||'')?p.url:'';
+    return '<li><span class="pin-tx">'+escH(x.t)+'</span>'+
+      (p?'<button type="button" class="pin-chip" id="pin-pb-'+i+'" aria-expanded="false" aria-controls="pin-pd-'+i+'" onclick="pinToggle('+i+')">📌 '+escH(p.heading)+'</button>'+
+        '<div class="pin-pd" id="pin-pd-'+i+'" hidden>'+(d?'<p>'+escH(d)+'</p>':'')+(u?'<a class="pr-link" href="'+escH(u)+'" target="_blank" rel="noopener">Open post ↗</a>':(d?'':'<p class="fd-note">No description or link saved for this post.</p>'))+'</div>':'')+
+      '</li>';
+  }).join('')+'</ol>';
 }
-
 /* ═══════════════════════════════════════════════════
    GRATEFUL TO GOD TODAY (below the Morning read): one line, saved as today's entry in the Gratitude sheet.
    If today already has a Gratitude entry, this shows and edits its first line.
