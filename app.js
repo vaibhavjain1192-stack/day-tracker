@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261207b';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261207c';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -910,7 +910,7 @@ async function fetchAllPosts(){
 }
 
 function replacePostsFromSheet(s){
-  setTimeout(function(){ try{ renderPostOfDay(); if(!pinEditing) renderPins(); }catch(e){} },0);
+  setTimeout(function(){ try{ renderPostOfDay(); if(pinEditing) pinReadDraft(); renderPins(); pinUpgrade(); }catch(e){} },0);
   localStorage.removeItem('morning_posts');
   posts=s.map(function(x,i){
     return {id:x.sheetId?parseInt(x.sheetId,10):Date.now()+i,
@@ -5634,12 +5634,38 @@ async function mtDelete(id){
 ═══════════════════════════════════════════════════ */
 var appSettings={}, stLoaded=false, pinEditing=false;
 document.addEventListener('DOMContentLoaded',function(){ try{ renderPins(); renderGodGrat(); }catch(e){} });
-/* Each thought: {t:text, ps:[post ids]}. Older saves ({t,p} or plain strings) still load. */
-var PIN_MAX=12, PIN_POSTS=5, pinDraft=null, pinAuto=false;
+/* Each thought: {t:text, ps:[{id,h,d,u}]}. h/d/u are a small copy of the linked post (heading, short
+   description, link) so the links show at once. Posts arrive with the second, larger load; when they do,
+   the live post replaces the copy. Older saves (ids only, {t,p}, plain strings) still load. */
+var PIN_MAX=12, PIN_POSTS=5, pinDraft=null, pinAuto=false, pinSnap={};
+function pinRef(r){
+  if(r&&typeof r==='object'){ var o={id:String(r.id||'')}; if(r.h) o.h=String(r.h); if(r.d) o.d=String(r.d); if(r.u) o.u=String(r.u); return o.id?o:null; }
+  return r?{id:String(r)}:null;
+}
 function pinNorm(x){
   if(typeof x==='string') return {t:x,ps:[]};
   var ps=Array.isArray(x&&x.ps)?x.ps:(x&&x.p?[x.p]:[]);
-  return {t:String(x&&x.t||''),ps:ps.map(String).filter(Boolean)};
+  return {t:String(x&&x.t||''),ps:ps.map(pinRef).filter(Boolean)};
+}
+function pinSnapOf(id){
+  var p=pinPost(id);
+  if(p) return {id:id,h:String(p.heading||''),d:String(p.desc||'').trim().slice(0,280),u:/^https?:\/\//i.test(p.url||'')?p.url:''};
+  return pinSnap[id]||{id:id};
+}
+/* Links saved before Dec 7c hold only the post id; once posts arrive, store the copy too (one quiet save). */
+var pinUpgraded=false;
+function pinUpgrade(){
+  if(pinUpgraded||pinEditing||!stLoaded) return;
+  var v=pinGet(), need=v.some(function(x){ return x.ps.some(function(r){ return !r.h&&pinPost(r.id); }); });
+  if(!need) return; pinUpgraded=true;
+  var val=JSON.stringify(v.map(function(x){ return {t:x.t,ps:x.ps.map(function(r){ return r.h?r:pinSnapOf(r.id); })}; }));
+  appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
+  postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
+}
+function pinView(ref){
+  var p=pinPost(ref.id);
+  if(p) return {h:p.heading||'',d:String(p.desc||'').trim(),u:/^https?:\/\//i.test(p.url||'')?p.url:''};
+  return ref.h?{h:ref.h,d:ref.d||'',u:/^https?:\/\//i.test(ref.u||'')?ref.u:''}:null;
 }
 function pinGet(){
   try{ var v=JSON.parse(appSettings.pinThoughts||localStorage.getItem('pin_thoughts')||'[]'); if(!Array.isArray(v)) return [];
@@ -5669,7 +5695,7 @@ function pinAddPost(i){ pinReadDraft(); var d=pinDraft[i]; if(d.ps.length>=PIN_P
 function pinRemovePost(i,k){ pinReadDraft(); pinDraft[i].ps.splice(k,1); renderPins(); var b=document.querySelector('#pin-box .pin-row:nth-child('+(i+1)+') .pin-addp'); if(b) b.focus(); }
 async function pinSave(){
   pinReadDraft();
-  var v=(pinDraft||[]).map(function(d){ var seen={}; return {t:String(d.t||'').trim(),ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; })}; })
+  var v=(pinDraft||[]).map(function(d){ var seen={}; return {t:String(d.t||'').trim(),ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)}; })
     .filter(function(d){ return d.t; });
   var old=appSettings.pinThoughts, val=JSON.stringify(v);
   appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
@@ -5679,7 +5705,9 @@ async function pinSave(){
   showToast('Saved ✓','success');
 }
 function pinEdit(on){
-  pinAuto=false; pinEditing=on; pinDraft=on?pinGet().map(function(x){ return {t:x.t,ps:x.ps.slice()}; }):null;
+  pinAuto=false; pinEditing=on;
+  if(on){ pinSnap={}; pinGet().forEach(function(x){ x.ps.forEach(function(r){ if(r.h) pinSnap[r.id]=r; }); }); }
+  pinDraft=on?pinGet().map(function(x){ return {t:x.t,ps:x.ps.map(function(r){ return r.id; })}; }):null;
   if(on&&!pinDraft.length) pinDraft.push({t:'',ps:[]});
   renderPins(); if(on){ var f=document.getElementById('pin-t-0'); if(f) f.focus(); }
 }
@@ -5693,7 +5721,10 @@ function renderPins(){
     (!pinEditing?'<button type="button" class="mt-editbtn" onclick="pinEdit(true)" aria-label="Change my thoughts">✎ Edit</button>':'')+'</div>';
   if(pinEditing){
     var all=(posts||[]).filter(function(x){ return x&&x.heading; });
-    var opts=function(sel){ return '<option value="">Choose a saved post…</option>'+all.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'…':x.heading;
+    var opts=function(sel){
+      var missing=sel&&!all.some(function(x){ return pinPostKey(x)===sel; });
+      return '<option value="">Choose a saved post\u2026</option>'+
+        (missing?'<option value="'+escH(sel)+'" selected>'+escH((pinSnap[sel]&&pinSnap[sel].h)||'Linked post (loading\u2026)')+'</option>':'')+all.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'…':x.heading;
       return '<option value="'+escH(k)+'"'+(k===sel?' selected':'')+'>'+escH(h)+'</option>'; }).join(''); };
     box.innerHTML=head+'<div class="pin-form">'+pinDraft.map(function(d,i){
         return '<div class="pin-row"><span class="pin-n">'+(i+1)+'</span><div class="pin-fields">'+
@@ -5702,7 +5733,8 @@ function renderPins(){
             return '<div class="pin-prow"><select class="sin pin-sel" id="pin-p-'+i+'-'+k+'" aria-label="Post '+(k+1)+' for thought '+(i+1)+'">'+opts(p)+'</select>'+
               '<button type="button" class="pin-px" onclick="pinRemovePost('+i+','+k+')" aria-label="Remove post '+(k+1)+' from thought '+(i+1)+'">−</button></div>';
           }).join('')+
-          (all.length?'<button type="button" class="pin-addp" onclick="pinAddPost('+i+')"'+(d.ps.length>=PIN_POSTS?' disabled':'')+' aria-label="Link a saved post to thought '+(i+1)+'">+ 📌 '+(d.ps.length?'Another post':'Link a post')+'</button>':'')+
+          (all.length?'<button type="button" class="pin-addp" onclick="pinAddPost('+i+')"'+(d.ps.length>=PIN_POSTS?' disabled':'')+' aria-label="Link a saved post to thought '+(i+1)+'">+ 📌 '+(d.ps.length?'Another post':'Link a post')+'</button>'
+            :'<span class="pin-addp pin-wait" aria-live="polite">\ud83d\udccc Loading your saved posts\u2026</span>')+
           '</div><button type="button" class="pin-x" onclick="pinRemove('+i+')" aria-label="Remove thought '+(i+1)+'">−</button></div>';
       }).join('')+
       '<div class="ty-foot pin-foot"><button type="button" class="btn pin-add" onclick="pinAdd()"'+(pinDraft.length>=PIN_MAX?' disabled':'')+'>+ Add thought</button><span class="pin-sp"></span>'+
@@ -5712,10 +5744,10 @@ function renderPins(){
     return;
   }
   box.innerHTML=head+'<ol class="pin-list">'+v.map(function(x,i){
-    var chips=x.ps.map(function(id,k){
-      var p=pinPost(id); if(!p) return '';
-      var d=String(p.desc||'').trim(), u=/^https?:\/\//i.test(p.url||'')?p.url:'', key=i+'-'+k;
-      return '<button type="button" class="pin-chip" id="pin-pb-'+key+'" aria-expanded="false" aria-controls="pin-pd-'+key+'" onclick="pinToggle(\''+key+'\')">📌 '+escH(p.heading)+'</button>'+
+    var chips=x.ps.map(function(ref,k){
+      var p=pinView(ref); if(!p||!p.h) return '';
+      var d=p.d, u=p.u, key=i+'-'+k;
+      return '<button type="button" class="pin-chip" id="pin-pb-'+key+'" aria-expanded="false" aria-controls="pin-pd-'+key+'" onclick="pinToggle(\''+key+'\')">\ud83d\udccc '+escH(p.h)+'</button>'+
         '<div class="pin-pd" id="pin-pd-'+key+'" hidden>'+(d?'<p>'+escH(d)+'</p>':'')+(u?'<a class="pr-link" href="'+escH(u)+'" target="_blank" rel="noopener">Open post ↗</a>':(d?'':'<p class="fd-note">No description or link saved for this post.</p>'))+'</div>';
     }).join('');
     return '<li><span class="pin-tx">'+escH(x.t)+'</span>'+(chips?'<div class="pin-chips">'+chips+'</div>':'')+'</li>';
