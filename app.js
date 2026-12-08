@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261207c';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261208';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -805,6 +805,7 @@ function parseImgs(s){
   }).filter(Boolean);
 }
 
+document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ var lb=document.getElementById('lightbox'); if(lb&&lb.classList.contains('on')) lb.classList.remove('on'); } });
 function openLightbox(url){
   var lb=document.getElementById('lightbox');
   document.getElementById('lightbox-img').src=url;
@@ -5639,7 +5640,7 @@ document.addEventListener('DOMContentLoaded',function(){ try{ renderPins(); rend
    the live post replaces the copy. Older saves (ids only, {t,p}, plain strings) still load. */
 var PIN_MAX=12, PIN_POSTS=5, pinDraft=null, pinAuto=false, pinSnap={};
 function pinRef(r){
-  if(r&&typeof r==='object'){ var o={id:String(r.id||'')}; if(r.h) o.h=String(r.h); if(r.d) o.d=String(r.d); if(r.u) o.u=String(r.u); return o.id?o:null; }
+  if(r&&typeof r==='object'){ var o={id:String(r.id||'')}; if(r.h) o.h=String(r.h); if(r.d) o.d=String(r.d); if(r.u) o.u=String(r.u); if(r.i) o.i=String(r.i); return o.id?o:null; }
   return r?{id:String(r)}:null;
 }
 function pinNorm(x){
@@ -5649,23 +5650,24 @@ function pinNorm(x){
 }
 function pinSnapOf(id){
   var p=pinPost(id);
-  if(p) return {id:id,h:String(p.heading||''),d:String(p.desc||'').trim().slice(0,280),u:/^https?:\/\//i.test(p.url||'')?p.url:''};
+  if(p){ var o={id:id,h:String(p.heading||''),d:String(p.desc||'').trim().slice(0,280),u:/^https?:\/\//i.test(p.url||'')?p.url:''};
+    var im=parseImgs(p.images).slice(0,4).map(function(x){ return x.url+(x.thumb!==x.url?'|'+x.thumb:''); }).join('\n'); if(im) o.i=im; return o; }
   return pinSnap[id]||{id:id};
 }
 /* Links saved before Dec 7c hold only the post id; once posts arrive, store the copy too (one quiet save). */
 var pinUpgraded=false;
 function pinUpgrade(){
   if(pinUpgraded||pinEditing||!stLoaded) return;
-  var v=pinGet(), need=v.some(function(x){ return x.ps.some(function(r){ return !r.h&&pinPost(r.id); }); });
+  var v=pinGet(), need=v.some(function(x){ return x.ps.some(function(r){ var p=pinPost(r.id); return p&&(!r.h||(!r.i&&parseImgs(p.images).length)); }); });
   if(!need) return; pinUpgraded=true;
-  var val=JSON.stringify(v.map(function(x){ return {t:x.t,ps:x.ps.map(function(r){ return r.h?r:pinSnapOf(r.id); })}; }));
+  var val=JSON.stringify(v.map(function(x){ return {t:x.t,ps:x.ps.map(function(r){ return pinPost(r.id)?pinSnapOf(r.id):r; })}; }));
   appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
   postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
 }
 function pinView(ref){
   var p=pinPost(ref.id);
-  if(p) return {h:p.heading||'',d:String(p.desc||'').trim(),u:/^https?:\/\//i.test(p.url||'')?p.url:''};
-  return ref.h?{h:ref.h,d:ref.d||'',u:/^https?:\/\//i.test(ref.u||'')?ref.u:''}:null;
+  if(p) return {h:p.heading||'',d:String(p.desc||'').trim(),u:/^https?:\/\//i.test(p.url||'')?p.url:'',im:parseImgs(p.images)};
+  return ref.h?{h:ref.h,d:ref.d||'',u:/^https?:\/\//i.test(ref.u||'')?ref.u:'',im:parseImgs(ref.i)}:null;
 }
 function pinGet(){
   try{ var v=JSON.parse(appSettings.pinThoughts||localStorage.getItem('pin_thoughts')||'[]'); if(!Array.isArray(v)) return [];
@@ -5743,14 +5745,19 @@ function renderPins(){
       '<div class="fd-hint">These stay here every day until you change them.</div></div>';
     return;
   }
-  box.innerHTML=head+'<ol class="pin-list">'+v.map(function(x,i){
+  box.innerHTML=head+'<ol class="pin-cards">'+v.map(function(x,i){
     var chips=x.ps.map(function(ref,k){
       var p=pinView(ref); if(!p||!p.h) return '';
-      var d=p.d, u=p.u, key=i+'-'+k;
-      return '<button type="button" class="pin-chip" id="pin-pb-'+key+'" aria-expanded="false" aria-controls="pin-pd-'+key+'" onclick="pinToggle(\''+key+'\')">\ud83d\udccc '+escH(p.h)+'</button>'+
-        '<div class="pin-pd" id="pin-pd-'+key+'" hidden>'+(d?'<p>'+escH(d)+'</p>':'')+(u?'<a class="pr-link" href="'+escH(u)+'" target="_blank" rel="noopener">Open post ↗</a>':(d?'':'<p class="fd-note">No description or link saved for this post.</p>'))+'</div>';
+      var key=i+'-'+k, ims=p.im||[];
+      var pics=ims.length?'<div class="pin-imgs">'+ims.slice(0,4).map(function(im,n){
+          return '<button type="button" class="pin-imgb" onclick="openLightbox('+jsArg(im.url)+')" aria-label="Open picture '+(n+1)+' of '+escH(p.h)+'"><img src="'+escH(im.thumb)+'" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'bad\')"></button>'; }).join('')+'</div>':'';
+      var links=(p.u?'<a class="pr-link" href="'+escH(p.u)+'" target="_blank" rel="noopener">Open post \u2197</a>':'')+
+        (ims.length?'<a class="pr-link" href="'+escH(ims[0].url)+'" target="_blank" rel="noopener">Open picture'+(ims.length>1?'s':'')+' \u2197</a>':'');
+      return '<button type="button" class="pin-chip" id="pin-pb-'+key+'" aria-expanded="false" aria-controls="pin-pd-'+key+'" onclick="pinToggle(\''+key+'\')">\ud83d\udccc '+escH(p.h)+(ims.length?' \ud83d\uddbc':'')+'</button>'+
+        '<div class="pin-pd" id="pin-pd-'+key+'" hidden>'+(p.d?'<p>'+escH(p.d)+'</p>':'')+pics+
+          (links?'<div class="pin-links">'+links+'</div>':(p.d?'':'<p class="fd-note">No description, picture or link saved for this post.</p>'))+'</div>';
     }).join('');
-    return '<li><span class="pin-tx">'+escH(x.t)+'</span>'+(chips?'<div class="pin-chips">'+chips+'</div>':'')+'</li>';
+    return '<li class="pin-card"><span class="pin-cn" aria-hidden="true">'+(i+1)+'</span><div class="pin-cb"><span class="pin-tx">'+escH(x.t)+'</span>'+(chips?'<div class="pin-chips">'+chips+'</div>':'')+'</div></li>';
   }).join('')+'</ol>';
 }
 /* ═══════════════════════════════════════════════════
