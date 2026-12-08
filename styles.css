@@ -2087,3 +2087,19 @@ a.fc-post-h:hover{text-decoration:underline}
 .pin-chips .pin-pd{align-self:stretch;margin:0 0 2px}
 @media (pointer:coarse){ .pin-px{flex-basis:38px;height:38px} .pin-addp{padding:7px 12px} }
 .pin-wait{border-style:dotted;cursor:default;color:var(--text-3)}
+
+/* Dec 8: one card per thought; pictures in linked posts */
+.pin-cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pin-card{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:color-mix(in srgb,var(--surface) 75%,transparent)}
+.pin-cn{flex:0 0 22px;height:22px;border-radius:50%;background:rgba(201,168,76,.16);color:var(--gold);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
+.pin-cb{flex:1;min-width:0}
+.pin-card .pin-tx{font-size:15px;line-height:1.45;color:var(--text-1)}
+.pin-imgs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pin-imgb{width:72px;height:72px;padding:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface);cursor:zoom-in}
+.pin-imgb img{width:100%;height:100%;object-fit:cover;display:block}
+.pin-imgb.bad{display:none}
+.pin-imgb:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.pin-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px}
+.pin-links .pr-link{margin:0}
+.pin-row{padding:10px;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.pin-row+.pin-row{border-top:1px solid var(--border);margin-top:8px}
