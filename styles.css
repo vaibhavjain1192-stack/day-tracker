@@ -2103,3 +2103,12 @@ a.fc-post-h:hover{text-decoration:underline}
 .pin-links .pr-link{margin:0}
 .pin-row{padding:10px;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--surface) 60%,transparent)}
 .pin-row+.pin-row{border-top:1px solid var(--border);margin-top:8px}
+
+/* Dec 9: reorder thoughts */
+.pin-ord{flex:0 0 30px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.pin-ord .pin-n{flex:none;padding-top:6px;text-align:center}
+.pin-mv{width:28px;height:26px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text-2);font-size:14px;line-height:1;cursor:pointer}
+.pin-mv:hover:not(:disabled){border-color:var(--gold);color:var(--gold)}
+.pin-mv:disabled{opacity:.25;cursor:default}
+.pin-mv:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+@media (pointer:coarse){ .pin-ord{flex-basis:36px} .pin-mv{width:34px;height:32px} }
