@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261208';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261209';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -5692,6 +5692,11 @@ function pinReadDraft(){
   });
 }
 function pinAdd(){ pinReadDraft(); if(pinDraft.length>=PIN_MAX){ showToast('That’s the most for now ('+PIN_MAX+').','error'); return; } pinDraft.push({t:'',ps:[]}); renderPins(); var f=document.getElementById('pin-t-'+(pinDraft.length-1)); if(f) f.focus(); }
+function pinMove(i,dir){
+  pinReadDraft(); var to=i+dir; if(to<0||to>=pinDraft.length) return;
+  var x=pinDraft[i]; pinDraft[i]=pinDraft[to]; pinDraft[to]=x; renderPins();
+  var b=document.getElementById('pin-mv-'+to+(dir<0?'u':'d'))||document.getElementById('pin-mv-'+to+(dir<0?'d':'u')); if(b) b.focus();
+}
 function pinRemove(i){ pinReadDraft(); pinDraft.splice(i,1); if(!pinDraft.length) pinDraft.push({t:'',ps:[]}); renderPins(); }
 function pinAddPost(i){ pinReadDraft(); var d=pinDraft[i]; if(d.ps.length>=PIN_POSTS){ showToast('Up to '+PIN_POSTS+' posts per thought.','error'); return; } d.ps.push(''); renderPins(); var s=document.getElementById('pin-p-'+i+'-'+(d.ps.length-1)); if(s) s.focus(); }
 function pinRemovePost(i,k){ pinReadDraft(); pinDraft[i].ps.splice(k,1); renderPins(); var b=document.querySelector('#pin-box .pin-row:nth-child('+(i+1)+') .pin-addp'); if(b) b.focus(); }
@@ -5729,7 +5734,9 @@ function renderPins(){
         (missing?'<option value="'+escH(sel)+'" selected>'+escH((pinSnap[sel]&&pinSnap[sel].h)||'Linked post (loading\u2026)')+'</option>':'')+all.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'…':x.heading;
       return '<option value="'+escH(k)+'"'+(k===sel?' selected':'')+'>'+escH(h)+'</option>'; }).join(''); };
     box.innerHTML=head+'<div class="pin-form">'+pinDraft.map(function(d,i){
-        return '<div class="pin-row"><span class="pin-n">'+(i+1)+'</span><div class="pin-fields">'+
+        return '<div class="pin-row"><div class="pin-ord"><span class="pin-n">'+(i+1)+'</span>'+
+            '<button type="button" class="pin-mv" id="pin-mv-'+i+'u" onclick="pinMove('+i+',-1)"'+(i?'':' disabled')+' aria-label="Move thought '+(i+1)+' up">\u2191</button>'+
+            '<button type="button" class="pin-mv" id="pin-mv-'+i+'d" onclick="pinMove('+i+',1)"'+(i<pinDraft.length-1?'':' disabled')+' aria-label="Move thought '+(i+1)+' down">\u2193</button></div><div class="pin-fields">'+
           '<input class="sin" id="pin-t-'+i+'" maxlength="160" value="'+escH(d.t||'')+'" placeholder="'+(i===0?'e.g. Today is Yours, God. I do my part.':'Thought '+(i+1))+'" aria-label="Thought '+(i+1)+'" onkeydown="if(event.key===\'Enter\')pinSave()">'+
           d.ps.map(function(p,k){
             return '<div class="pin-prow"><select class="sin pin-sel" id="pin-p-'+i+'-'+k+'" aria-label="Post '+(k+1)+' for thought '+(i+1)+'">'+opts(p)+'</select>'+
