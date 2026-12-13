@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261209';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261213';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -822,6 +822,12 @@ function postCardHTML(p){
       (p.heading?'<div class="pt-row mid" style="flex:1;min-width:0">'+ptTile(p.heading,p.desc,{clearOnly:true,size:'md'})+'<div class="post-card-heading pt-fill">'+escH(p.heading)+'</div></div>':'<div></div>')+
       '<button class="pst-pin'+(p.pinned?' on':'')+'" onclick="togglePostPin('+p.id+')" title="'+(p.pinned?'Unpin':'Pin')+'">&#128204;</button>'+
     '</div>'+
+    (function(){
+      var th=(typeof pinThoughtsFor==='function')?pinThoughtsFor(p):[];
+      if(!th.length) return '';
+      return '<div class="pst-thoughts">'+th.map(function(x){
+        return '<div class="pst-th"><span class="pst-th-l">\ud83d\udcad In My thoughts #'+x.n+'</span><span class="pst-th-t">'+escH(x.t)+'</span></div>'; }).join('')+'</div>';
+    })()+
     (bodyHtml?'<div style="margin-bottom:.5rem">'+bodyHtml+'</div>':'')+
     (function(){
       var imgs=parseImgs(p.images);
@@ -4002,7 +4008,7 @@ var TY_STATUS={wip:['WIP','#C9A84C'],todo:['Yet to start','#7fb3d5'],done:['Comp
 function replaceTyagFromSheet(rows){
   tyLoaded=true; tyUnsupported=false; tyFailed=false;
   tyagList=(rows||[]).map(function(r){ return {sheetId:r.sheetId,tyag:r.tyag||'',startDate:r.startDate||'',
-    duration:Number(r.duration)||0,unit:r.unit||'days',endDate:r.endDate||'',brokenOn:r.brokenOn||''}; });
+    duration:Number(r.duration)||0,unit:r.unit||'days',endDate:r.endDate||'',brokenOn:r.brokenOn||'',days:tyDaysParse(r.days)}; });
   renderTyag();
 }
 function markTyagUnsupported(){ if(tyLoaded) return; tyUnsupported=true; renderTyag(); }
@@ -4032,18 +4038,33 @@ function tyDurLabel(t){
   var u=t.unit.replace(/s$/,''); return t.duration+' '+u+(t.duration!==1?'s':'');
 }
 function tySpan(a,b){ return fcDaysBetween(a,b)+1; }   // inclusive day count
+/* Weekdays a tyag applies on (0=Sun … 6=Sat). Empty = every day. Stored in the sheet as "Mon,Thu". */
+var TY_DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], TY_DOW_ORDER=[1,2,3,4,5,6,0];
+function tyDaysParse(s){ var want={}; String(s||'').split(/[,\s]+/).forEach(function(x){ var i=TY_DOW.map(function(d){ return d.toLowerCase(); }).indexOf(x.slice(0,3).toLowerCase()); if(i>-1) want[i]=1; });
+  var out=TY_DOW_ORDER.filter(function(i){ return want[i]; }); return out.length===7?[]:out; }
+function tyDaysStr(a){ return (a||[]).length&&a.length<7?TY_DOW_ORDER.filter(function(i){ return a.indexOf(i)>-1; }).map(function(i){ return TY_DOW[i]; }).join(','):''; }
+function tyDaysLabel(t){ return (t.days||[]).length?tyDaysStr(t.days).replace(/,/g,', ')+' only':''; }
+function tyIsDay(t,iso){ return !(t.days||[]).length||t.days.indexOf(mrDow(iso))>-1; }
+/* Inclusive count of tyag days between a and b (only the chosen weekdays, when set) */
+function tyCount(t,a,b){
+  if(!a||!b||b<a) return 0;
+  if(!(t.days||[]).length) return tySpan(a,b);
+  var n=0, d=a, guard=0; while(d<=b&&guard++<40000){ if(tyIsDay(t,d)) n++; d=foodShift(d,1); } return n;
+}
 
 /* ── Writes ── */
 async function tySave(t,changes,undo){
   Object.assign(t,changes); renderTyag();
-  var ok=await postToSheet(Object.assign({sheet:'Tyag',action:'update',sheetId:t.sheetId},changes));
+  var send=Object.assign({},changes); if(send.days!==undefined) send.days=tyDaysStr(send.days);
+  var ok=await postToSheet(Object.assign({sheet:'Tyag',action:'update',sheetId:t.sheetId},send));
   if(!ok){ Object.assign(t,undo); renderTyag(); showToast(LAST_SHEET_ERROR||'Couldn\u2019t save. Try again.','error'); }
   return ok;
 }
 function tyReadForm(prefix){
   var g=function(id){ var e=document.getElementById(prefix+id); return e?e.value.trim():''; };
   var unit=g('unit')||'days', dur=unit==='lifelong'?0:parseInt(g('dur'),10);
-  return {tyag:g('name'),startDate:g('start'),duration:dur,unit:unit,brokenOn:g('broke')};
+  var days=[]; for(var i=0;i<7;i++){ var c=document.getElementById(prefix+'dw'+i); if(c&&c.checked) days.push(i); }
+  return {tyag:g('name'),startDate:g('start'),duration:dur,unit:unit,brokenOn:g('broke'),days:days.length===7?[]:days};
 }
 function tyCheck(v,isEdit){
   if(!v.tyag) return 'Write what you\u2019re giving up.';
@@ -4063,9 +4084,9 @@ async function addTyag(prefill){
     showToast('\u201c'+v.tyag+'\u201d is already on your list.','error'); return;
   }
   var t={sheetId:'ty'+Date.now()+Math.floor(Math.random()*1000),tyag:v.tyag,startDate:v.startDate,duration:v.duration,unit:v.unit,
-    endDate:tyEnd(v.startDate,v.duration,v.unit),brokenOn:''};
+    endDate:tyEnd(v.startDate,v.duration,v.unit),brokenOn:'',days:(v.days||[]).slice()};
   tyagList.push(t); tyAdding=false; renderTyag();
-  var ok=await postToSheet({sheet:'Tyag',sheetId:t.sheetId,tyag:t.tyag,startDate:t.startDate,duration:t.duration,unit:t.unit,endDate:t.endDate});
+  var ok=await postToSheet({sheet:'Tyag',sheetId:t.sheetId,tyag:t.tyag,startDate:t.startDate,duration:t.duration,unit:t.unit,endDate:t.endDate,days:tyDaysStr(t.days)});
   if(!ok){ tyagList=tyagList.filter(function(x){ return x!==t; }); renderTyag(); showToast('Couldn\u2019t add it. Try again.','error'); return; }
   showToast(t.startDate&&t.startDate<=isoToday()?'Tyag started \u2713':'Added to your tyag list \u2713','success');
 }
@@ -4086,13 +4107,14 @@ async function saveTyagBreak(id){
   if(err){ showToast(err,'error'); return; }
   tyBreakId='';
   var ok=await tySave(t,{brokenOn:d},{brokenOn:''});
-  if(ok) showToast('Noted. Kept for '+tySpan(t.startDate,d)+' day'+(tySpan(t.startDate,d)!==1?'s':'')+' before it broke.','');
+  var kd=tyCount(t,t.startDate,d);
+  if(ok) showToast('Noted. Kept for '+kd+' '+((t.days||[]).length?'tyag ':'')+'day'+(kd!==1?'s':'')+' before it broke.','');
 }
 async function saveTyagEdit(id){
   var t=tyagList.find(function(x){ return x.sheetId===id; }); if(!t) return;
   var v=tyReadForm('ty-ed-'), err=tyCheck(v,true);
   if(err){ showToast(err,'error'); return; }
-  var ch={tyag:v.tyag,startDate:v.startDate,duration:v.duration,unit:v.unit,endDate:tyEnd(v.startDate,v.duration,v.unit),brokenOn:v.brokenOn};
+  var ch={tyag:v.tyag,startDate:v.startDate,duration:v.duration,unit:v.unit,endDate:tyEnd(v.startDate,v.duration,v.unit),brokenOn:v.brokenOn,days:v.days};
   var undo={}; Object.keys(ch).forEach(function(k){ undo[k]=t[k]; });
   tyEditId='';
   await tySave(t,ch,undo);
@@ -4100,7 +4122,7 @@ async function saveTyagEdit(id){
 async function retryTyag(id){
   var t=tyagList.find(function(x){ return x.sheetId===id; }); if(!t) return;
   if(!confirm('Start \u201c'+t.tyag+'\u201d again from today ('+(tyDurLabel(t)||'same duration')+')?\n\nThis attempt stays in your list as a record.')) return;
-  await addTyag({tyag:t.tyag,startDate:isoToday(),duration:t.duration,unit:t.unit,brokenOn:''});
+  await addTyag({tyag:t.tyag,startDate:isoToday(),duration:t.duration,unit:t.unit,brokenOn:'',days:(t.days||[]).slice()});
 }
 async function deleteTyag(id){
   var t=tyagList.find(function(x){ return x.sheetId===id; }); if(!t) return;
@@ -4127,6 +4149,9 @@ function tyFormHTML(prefix,v,showBroke){
       '<input class="sin" id="'+prefix+'dur" type="number" min="1" inputmode="numeric" value="'+(lifelong?'':(v.duration||''))+'"'+(lifelong?' disabled':'')+' placeholder="30">'+
       '<select class="sin" id="'+prefix+'unit" onchange="tyUnitChange(\''+prefix+'\')">'+TY_UNITS.map(function(u){
         return '<option value="'+u[0]+'"'+((v.unit||'days')===u[0]?' selected':'')+'>'+u[1]+'</option>'; }).join('')+'</select></span></label>'+
+    '<fieldset class="ty-f ty-f-days"><legend>Which days? <small>(none ticked = every day)</small></legend><div class="ty-dows">'+
+      TY_DOW_ORDER.map(function(i){ var on=(v.days||[]).indexOf(i)>-1;
+        return '<label class="ty-dow"><input type="checkbox" id="'+prefix+'dw'+i+'"'+(on?' checked':'')+'><span>'+TY_DOW[i]+'</span></label>'; }).join('')+'</div></fieldset>'+
     (showBroke?'<label class="ty-f"><span>Broken on <small>(leave empty if not)</small></span><input class="sin" id="'+prefix+'broke" type="date" max="'+today+'" value="'+escH(v.brokenOn||'')+'"></label>':'')+
   '</div>';
 }
@@ -4152,8 +4177,8 @@ function tyHistHTML(t){
   var lbl=nb?'Broken '+nb+' time'+(nb!==1?'s':'')+' \u00b7 '+all.length+' attempts':all.length+' attempts';
   var list=open?'<ol class="ty-hist">'+all.map(function(x,i){
     var s=tyStatus(x), d;
-    if(s==='broken'){ var kept=tySpan(x.startDate,x.brokenOn); d='<span class="ty-hb">Broken '+feedDate(x.brokenOn)+'</span> \u00b7 kept '+kept+' day'+(kept!==1?'s':''); }
-    else if(s==='wip') d='<span class="ty-hw">Going now</span> \u00b7 day '+tySpan(x.startDate,isoToday());
+    if(s==='broken'){ var kept=tyCount(x,x.startDate,x.brokenOn); d='<span class="ty-hb">Broken '+feedDate(x.brokenOn)+'</span> \u00b7 kept '+kept+' day'+(kept!==1?'s':''); }
+    else if(s==='wip') d='<span class="ty-hw">Going now</span> \u00b7 day '+tyCount(x,x.startDate,isoToday());
     else if(s==='done') d='<span class="ty-hd">Completed '+feedDate(x.endDate)+'</span>';
     else d='Not started';
     return '<li><span class="ty-hn">#'+(all.length-i)+'</span><span class="ty-hx">Started '+(x.startDate?feedDate(x.startDate):'\u2014')+' \u00b7 '+d+'</span>'+
@@ -4165,17 +4190,20 @@ function tyHistHTML(t){
 
 function tyRowHTML(t){
   var st=tyStatus(t), lab=TY_STATUS[st], today=isoToday(), id=t.sheetId, dur=tyDurLabel(t), meta='', bar='';
+  var wk=(t.days||[]).length, dl=tyDaysLabel(t), tdw=wk?' tyag day':' day';
   if(st==='wip'){
-    var day=tySpan(t.startDate,today);
-    if(t.unit==='lifelong') meta='Day '+day+' \u00b7 lifelong \u00b7 since '+feedDate(t.startDate);
+    var day=tyCount(t,t.startDate,today), todayIs=tyIsDay(t,today);
+    if(t.unit==='lifelong') meta=(wk?'Tyag day ':'Day ')+day+' \u00b7 lifelong \u00b7 since '+feedDate(t.startDate);
     else{
-      var tot=tySpan(t.startDate,t.endDate), left=tot-day;
-      meta='Day '+day+' of '+tot+' \u00b7 '+(left?left+' day'+(left!==1?'s':'')+' to go, ends '+feedDate(t.endDate):'last day today');
-      bar='<div class="ty-bar" aria-hidden="true"><span style="width:'+Math.min(100,day/tot*100)+'%"></span></div>';
+      var tot=tyCount(t,t.startDate,t.endDate), left=tot-day;
+      meta=(wk?'Tyag day ':'Day ')+day+' of '+tot+' \u00b7 '+(left?left+tdw+(left!==1?'s':'')+' to go, ends '+feedDate(t.endDate):'last'+tdw+' today');
+      bar='<div class="ty-bar" aria-hidden="true"><span style="width:'+(tot?Math.min(100,day/tot*100):100)+'%"></span></div>';
     }
+    if(wk) meta+='<span class="ty-today '+(todayIs?'on':'off')+'">'+(todayIs?'Today is a tyag day':'Free day today')+'</span>';
   }else if(st==='todo') meta=(t.startDate?'Starts '+feedDate(t.startDate):'No start date yet')+(dur?' \u00b7 '+dur:'');
   else if(st==='done') meta='Completed '+feedDate(t.endDate)+' \u00b7 '+dur+' from '+feedDate(t.startDate);
-  else{ var kept=tySpan(t.startDate,t.brokenOn); meta='Broken on '+feedDate(t.brokenOn)+' \u00b7 kept '+kept+' day'+(kept!==1?'s':'')+(dur?' of '+dur:''); }
+  else{ var kept=tyCount(t,t.startDate,t.brokenOn); meta='Broken on '+feedDate(t.brokenOn)+' \u00b7 kept '+kept+tdw+(kept!==1?'s':'')+(dur?' of '+dur:''); }
+  if(dl) meta='<span class="ty-dl">\ud83d\udcc5 '+escH(dl)+'</span> \u00b7 '+meta;
 
   var acts='';
   if(st==='wip') acts+='<button type="button" class="btn ty-brk-btn" onclick="openTyBreak(\''+id+'\')">Mark broken</button>';
@@ -4233,7 +4261,7 @@ function renderTyag(){
   }).map(function(h){ return h.habit.trim(); });
 
   var add=tyAdding
-    ? '<div class="ty-inline ty-add">'+tyFormHTML('ty-new-',{startDate:isoToday(),duration:30,unit:'days'},false)+
+    ? '<div class="ty-inline ty-add">'+tyFormHTML('ty-new-',{startDate:isoToday(),duration:30,unit:'days',days:[]},false)+
         '<div class="ty-foot"><button type="button" class="btn" onclick="tyAdding=false;renderTyag()">Cancel</button>'+
         '<button type="button" class="btn gold" onclick="addTyag()">Add tyag</button></div></div>'
     : '<button type="button" class="btn gold ty-addbtn" onclick="tyAdding=true;renderTyag();document.getElementById(\'ty-new-name\').focus()">+ Add a tyag</button>'+
@@ -5635,34 +5663,34 @@ async function mtDelete(id){
 ═══════════════════════════════════════════════════ */
 var appSettings={}, stLoaded=false, pinEditing=false;
 document.addEventListener('DOMContentLoaded',function(){ try{ renderPins(); renderGodGrat(); }catch(e){} });
-/* Each thought: {t:text, ps:[{id,h,d,u}]}. h/d/u are a small copy of the linked post (heading, short
-   description, link) so the links show at once. Posts arrive with the second, larger load; when they do,
-   the live post replaces the copy. Older saves (ids only, {t,p}, plain strings) still load. */
-var PIN_MAX=12, PIN_POSTS=5, pinDraft=null, pinAuto=false, pinSnap={};
+/* Each thought: {t:text, ps:[{id,h,d,u,i}], ex:examples from my life, dt:details}. ex and dt are optional.
+   h/d/u/i are a small copy of the linked post (heading, short description, link, pictures) so the links show
+   at once; posts arrive with the second, larger load, and then the live post replaces the copy.
+   Older saves (ids only, {t,p}, plain strings) still load. */
+var PIN_MAX=40, PIN_POSTS=5, pinDraft=null, pinAuto=false, pinSnap={};
 function pinRef(r){
   if(r&&typeof r==='object'){ var o={id:String(r.id||'')}; if(r.h) o.h=String(r.h); if(r.d) o.d=String(r.d); if(r.u) o.u=String(r.u); if(r.i) o.i=String(r.i); return o.id?o:null; }
   return r?{id:String(r)}:null;
 }
 function pinNorm(x){
-  if(typeof x==='string') return {t:x,ps:[]};
+  if(typeof x==='string') return {t:x,ps:[],ex:'',dt:''};
   var ps=Array.isArray(x&&x.ps)?x.ps:(x&&x.p?[x.p]:[]);
-  return {t:String(x&&x.t||''),ps:ps.map(pinRef).filter(Boolean)};
+  return {t:String(x&&x.t||''),ps:ps.map(pinRef).filter(Boolean),ex:String(x&&x.ex||''),dt:String(x&&x.dt||'')};
 }
+function pinOut(x){ var o={t:x.t,ps:x.ps}; if(String(x.ex||'').trim()) o.ex=String(x.ex).trim(); if(String(x.dt||'').trim()) o.dt=String(x.dt).trim(); return o; }
 function pinSnapOf(id){
   var p=pinPost(id);
   if(p){ var o={id:id,h:String(p.heading||''),d:String(p.desc||'').trim().slice(0,280),u:/^https?:\/\//i.test(p.url||'')?p.url:''};
     var im=parseImgs(p.images).slice(0,4).map(function(x){ return x.url+(x.thumb!==x.url?'|'+x.thumb:''); }).join('\n'); if(im) o.i=im; return o; }
   return pinSnap[id]||{id:id};
 }
-/* Links saved before Dec 7c hold only the post id; once posts arrive, store the copy too (one quiet save). */
+/* Older links hold only the post id (or no pictures); once posts arrive, store the copy too (one quiet save). */
 var pinUpgraded=false;
 function pinUpgrade(){
   if(pinUpgraded||pinEditing||!stLoaded) return;
   var v=pinGet(), need=v.some(function(x){ return x.ps.some(function(r){ var p=pinPost(r.id); return p&&(!r.h||(!r.i&&parseImgs(p.images).length)); }); });
   if(!need) return; pinUpgraded=true;
-  var val=JSON.stringify(v.map(function(x){ return {t:x.t,ps:x.ps.map(function(r){ return pinPost(r.id)?pinSnapOf(r.id):r; })}; }));
-  appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
-  postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
+  pinStore(v.map(function(x){ return Object.assign({},x,{ps:x.ps.map(function(r){ return pinPost(r.id)?pinSnapOf(r.id):r; })}); }),true);
 }
 function pinView(ref){
   var p=pinPost(ref.id);
@@ -5673,12 +5701,29 @@ function pinGet(){
   try{ var v=JSON.parse(appSettings.pinThoughts||localStorage.getItem('pin_thoughts')||'[]'); if(!Array.isArray(v)) return [];
     return v.map(pinNorm).filter(function(x){ return x.t; }); }catch(e){ return []; }
 }
+/* Save the whole list. quiet = no toast (background upgrades). Returns true when the sheet took it. */
+async function pinStore(list,quiet){
+  var old=appSettings.pinThoughts, val=JSON.stringify(list.map(pinOut));
+  appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
+  pinRefreshPosts();
+  var ok=await postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
+  if(!ok){ appSettings.pinThoughts=old; try{ localStorage.setItem('pin_thoughts',old||'[]'); }catch(e){} pinRefreshPosts();
+    if(!quiet) showToast(LAST_SHEET_ERROR||'Couldn\u2019t save. Try again.','error'); }
+  return ok;
+}
+/* Posts tab: which of My thoughts link to a post */
+function pinThoughtsFor(post){
+  var k=pinPostKey(post), out=[];
+  pinGet().forEach(function(x,i){ if(x.ps.some(function(r){ return r.id===k; })) out.push({n:i+1,t:x.t}); });
+  return out;
+}
+function pinRefreshPosts(){ try{ if(document.getElementById('pg-posts')&&typeof renderPosts==='function') renderPosts(); }catch(e){} }
 function pinPostKey(x){ return String(x.sheetId||x.id||''); }
 function pinPost(id){ if(!id) return null; return (posts||[]).find(function(x){ return pinPostKey(x)===id; })||null; }
 function replaceSettingsFromSheet(o){
   if(!o||typeof o!=='object') return; appSettings=o; stLoaded=true;
   if(o.pinThoughts!=null){ try{ localStorage.setItem('pin_thoughts',o.pinThoughts); }catch(e){} }
-  renderPins();
+  renderPins(); pinRefreshPosts();
 }
 async function loadSettingsDirect(){
   var r=await sheetFetch(WORKER_URL+'?action=getSettings',null,20000);
@@ -5688,63 +5733,80 @@ function pinReadDraft(){
   if(!pinDraft) return;
   pinDraft.forEach(function(d,i){
     var t=document.getElementById('pin-t-'+i); if(t) d.t=t.value;
+    var e=document.getElementById('pin-ex-'+i); if(e) d.ex=e.value;
     d.ps=d.ps.map(function(v,k){ var s=document.getElementById('pin-p-'+i+'-'+k); return s?s.value:v; });
   });
 }
-function pinAdd(){ pinReadDraft(); if(pinDraft.length>=PIN_MAX){ showToast('That’s the most for now ('+PIN_MAX+').','error'); return; } pinDraft.push({t:'',ps:[]}); renderPins(); var f=document.getElementById('pin-t-'+(pinDraft.length-1)); if(f) f.focus(); }
+function pinBlank(){ return {t:'',ps:[],ex:'',dt:'',exOpen:false}; }
+function pinAdd(){ pinReadDraft(); if(pinDraft.length>=PIN_MAX){ showToast('That\u2019s the most for now ('+PIN_MAX+').','error'); return; } pinDraft.push(pinBlank()); renderPins(); var f=document.getElementById('pin-t-'+(pinDraft.length-1)); if(f) f.focus(); }
 function pinMove(i,dir){
   pinReadDraft(); var to=i+dir; if(to<0||to>=pinDraft.length) return;
   var x=pinDraft[i]; pinDraft[i]=pinDraft[to]; pinDraft[to]=x; renderPins();
   var b=document.getElementById('pin-mv-'+to+(dir<0?'u':'d'))||document.getElementById('pin-mv-'+to+(dir<0?'d':'u')); if(b) b.focus();
 }
-function pinRemove(i){ pinReadDraft(); pinDraft.splice(i,1); if(!pinDraft.length) pinDraft.push({t:'',ps:[]}); renderPins(); }
+function pinRemove(i){ pinReadDraft(); pinDraft.splice(i,1); if(!pinDraft.length) pinDraft.push(pinBlank()); renderPins(); }
 function pinAddPost(i){ pinReadDraft(); var d=pinDraft[i]; if(d.ps.length>=PIN_POSTS){ showToast('Up to '+PIN_POSTS+' posts per thought.','error'); return; } d.ps.push(''); renderPins(); var s=document.getElementById('pin-p-'+i+'-'+(d.ps.length-1)); if(s) s.focus(); }
 function pinRemovePost(i,k){ pinReadDraft(); pinDraft[i].ps.splice(k,1); renderPins(); var b=document.querySelector('#pin-box .pin-row:nth-child('+(i+1)+') .pin-addp'); if(b) b.focus(); }
+function pinOpenEx(i){ pinReadDraft(); pinDraft[i].exOpen=true; renderPins(); var e=document.getElementById('pin-ex-'+i); if(e) e.focus(); }
 async function pinSave(){
   pinReadDraft();
-  var v=(pinDraft||[]).map(function(d){ var seen={}; return {t:String(d.t||'').trim(),ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)}; })
+  var v=(pinDraft||[]).map(function(d){ var seen={};
+      return {t:String(d.t||'').trim(),ex:String(d.ex||'').trim(),dt:d.dt||'',ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)}; })
     .filter(function(d){ return d.t; });
-  var old=appSettings.pinThoughts, val=JSON.stringify(v);
-  appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
   pinEditing=false; pinDraft=null; pinAuto=false; renderPins();
-  var ok=await postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
-  if(!ok){ appSettings.pinThoughts=old; try{ localStorage.setItem('pin_thoughts',old||'[]'); }catch(e){} pinEdit(true); showToast(LAST_SHEET_ERROR||'Couldn’t save. Try again.','error'); return; }
-  showToast('Saved ✓','success');
+  var ok=await pinStore(v);
+  if(!ok){ pinEdit(true); return; }
+  showToast('Saved \u2713','success');
 }
 function pinEdit(on){
   pinAuto=false; pinEditing=on;
   if(on){ pinSnap={}; pinGet().forEach(function(x){ x.ps.forEach(function(r){ if(r.h) pinSnap[r.id]=r; }); }); }
-  pinDraft=on?pinGet().map(function(x){ return {t:x.t,ps:x.ps.map(function(r){ return r.id; })}; }):null;
-  if(on&&!pinDraft.length) pinDraft.push({t:'',ps:[]});
+  pinDraft=on?pinGet().map(function(x){ return {t:x.t,ex:x.ex,dt:x.dt,exOpen:!!x.ex,ps:x.ps.map(function(r){ return r.id; })}; }):null;
+  if(on&&!pinDraft.length) pinDraft.push(pinBlank());
   renderPins(); if(on){ var f=document.getElementById('pin-t-0'); if(f) f.focus(); }
 }
 function pinToggle(id){ var el=document.getElementById('pin-pd-'+id), b=document.getElementById('pin-pb-'+id); if(!el) return; el.hidden=!el.hidden; if(b) b.setAttribute('aria-expanded',!el.hidden); }
+/* One linked post: chip + its panel (description, pictures, links). key makes the ids unique. */
+function pinPostHTML(ref,key){
+  var p=pinView(ref); if(!p||!p.h) return '';
+  var ims=p.im||[];
+  var pics=ims.length?'<div class="pin-imgs">'+ims.slice(0,4).map(function(im,n){
+      return '<button type="button" class="pin-imgb" onclick="openLightbox('+jsArg(im.url)+')" aria-label="Open picture '+(n+1)+' of '+escH(p.h)+'"><img src="'+escH(im.thumb)+'" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'bad\')"></button>'; }).join('')+'</div>':'';
+  var links=(p.u?'<a class="pr-link" href="'+escH(p.u)+'" target="_blank" rel="noopener">Open post \u2197</a>':'')+
+    (ims.length?'<a class="pr-link" href="'+escH(ims[0].url)+'" target="_blank" rel="noopener">Open picture'+(ims.length>1?'s':'')+' \u2197</a>':'');
+  return '<button type="button" class="pin-chip" id="pin-pb-'+key+'" aria-expanded="false" aria-controls="pin-pd-'+key+'" onclick="pinToggle(\''+key+'\')">\ud83d\udccc '+escH(p.h)+(ims.length?' \ud83d\uddbc':'')+'</button>'+
+    '<div class="pin-pd" id="pin-pd-'+key+'" hidden>'+(p.d?'<p>'+escH(p.d)+'</p>':'')+pics+
+      (links?'<div class="pin-links">'+links+'</div>':(p.d?'':'<p class="fd-note">No description, picture or link saved for this post.</p>'))+'</div>';
+}
 function renderPins(){
   var box=document.getElementById('pin-box'); if(!box) return;
   var v=pinGet();
   if(pinAuto&&v.length){ pinEditing=false; pinDraft=null; pinAuto=false; }
-  if(!pinEditing&&!v.length){ pinEditing=true; pinAuto=true; pinDraft=[{t:'',ps:[]},{t:'',ps:[]},{t:'',ps:[]}]; }
-  var head='<div class="pin-top"><span class="pin-lbl">💭 My thoughts</span>'+
-    (!pinEditing?'<button type="button" class="mt-editbtn" onclick="pinEdit(true)" aria-label="Change my thoughts">✎ Edit</button>':'')+'</div>';
+  if(!pinEditing&&!v.length){ pinEditing=true; pinAuto=true; pinDraft=[pinBlank(),pinBlank(),pinBlank()]; }
+  var head='<div class="pin-top"><span class="pin-lbl">\ud83d\udcad My thoughts</span>'+
+    (!pinEditing?'<button type="button" class="mt-editbtn" onclick="pinEdit(true)" aria-label="Change my thoughts">\u270e Edit</button>':'')+'</div>';
   if(pinEditing){
     var all=(posts||[]).filter(function(x){ return x&&x.heading; });
     var opts=function(sel){
       var missing=sel&&!all.some(function(x){ return pinPostKey(x)===sel; });
       return '<option value="">Choose a saved post\u2026</option>'+
-        (missing?'<option value="'+escH(sel)+'" selected>'+escH((pinSnap[sel]&&pinSnap[sel].h)||'Linked post (loading\u2026)')+'</option>':'')+all.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'…':x.heading;
+        (missing?'<option value="'+escH(sel)+'" selected>'+escH((pinSnap[sel]&&pinSnap[sel].h)||'Linked post (loading\u2026)')+'</option>':'')+all.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'\u2026':x.heading;
       return '<option value="'+escH(k)+'"'+(k===sel?' selected':'')+'>'+escH(h)+'</option>'; }).join(''); };
     box.innerHTML=head+'<div class="pin-form">'+pinDraft.map(function(d,i){
         return '<div class="pin-row"><div class="pin-ord"><span class="pin-n">'+(i+1)+'</span>'+
             '<button type="button" class="pin-mv" id="pin-mv-'+i+'u" onclick="pinMove('+i+',-1)"'+(i?'':' disabled')+' aria-label="Move thought '+(i+1)+' up">\u2191</button>'+
             '<button type="button" class="pin-mv" id="pin-mv-'+i+'d" onclick="pinMove('+i+',1)"'+(i<pinDraft.length-1?'':' disabled')+' aria-label="Move thought '+(i+1)+' down">\u2193</button></div><div class="pin-fields">'+
-          '<input class="sin" id="pin-t-'+i+'" maxlength="160" value="'+escH(d.t||'')+'" placeholder="'+(i===0?'e.g. Today is Yours, God. I do my part.':'Thought '+(i+1))+'" aria-label="Thought '+(i+1)+'" onkeydown="if(event.key===\'Enter\')pinSave()">'+
+          '<textarea class="sin pin-tin" id="pin-t-'+i+'" rows="2" maxlength="400" placeholder="'+(i===0?'e.g. Today is Yours, God. I do my part.':'Thought '+(i+1))+'" aria-label="Thought '+(i+1)+'">'+escH(d.t||'')+'</textarea>'+
+          (d.exOpen||d.ex?'<label class="pin-exl"><span>\ud83d\udcdd Examples from my life <small>(optional)</small></span><textarea class="sin" id="pin-ex-'+i+'" rows="2" maxlength="1000" placeholder="e.g. 1. Maa\u2019s behaviour  2. A work call last week">'+escH(d.ex||'')+'</textarea></label>':'')+
           d.ps.map(function(p,k){
             return '<div class="pin-prow"><select class="sin pin-sel" id="pin-p-'+i+'-'+k+'" aria-label="Post '+(k+1)+' for thought '+(i+1)+'">'+opts(p)+'</select>'+
-              '<button type="button" class="pin-px" onclick="pinRemovePost('+i+','+k+')" aria-label="Remove post '+(k+1)+' from thought '+(i+1)+'">−</button></div>';
+              '<button type="button" class="pin-px" onclick="pinRemovePost('+i+','+k+')" aria-label="Remove post '+(k+1)+' from thought '+(i+1)+'">\u2212</button></div>';
           }).join('')+
-          (all.length?'<button type="button" class="pin-addp" onclick="pinAddPost('+i+')"'+(d.ps.length>=PIN_POSTS?' disabled':'')+' aria-label="Link a saved post to thought '+(i+1)+'">+ 📌 '+(d.ps.length?'Another post':'Link a post')+'</button>'
+          '<div class="pin-adds">'+
+          (all.length?'<button type="button" class="pin-addp" onclick="pinAddPost('+i+')"'+(d.ps.length>=PIN_POSTS?' disabled':'')+' aria-label="Link a saved post to thought '+(i+1)+'">+ \ud83d\udccc '+(d.ps.length?'Another post':'Link a post')+'</button>'
             :'<span class="pin-addp pin-wait" aria-live="polite">\ud83d\udccc Loading your saved posts\u2026</span>')+
-          '</div><button type="button" class="pin-x" onclick="pinRemove('+i+')" aria-label="Remove thought '+(i+1)+'">−</button></div>';
+          (d.exOpen||d.ex?'':'<button type="button" class="pin-addp pin-addex" onclick="pinOpenEx('+i+')" aria-label="Add an example from my life to thought '+(i+1)+'">+ \ud83d\udcdd Example from my life</button>')+
+          '</div></div><button type="button" class="pin-x" onclick="pinRemove('+i+')" aria-label="Remove thought '+(i+1)+'">\u2212</button></div>';
       }).join('')+
       '<div class="ty-foot pin-foot"><button type="button" class="btn pin-add" onclick="pinAdd()"'+(pinDraft.length>=PIN_MAX?' disabled':'')+'>+ Add thought</button><span class="pin-sp"></span>'+
       (v.length?'<button type="button" class="btn" onclick="pinEdit(false)">Cancel</button>':'')+
@@ -5753,20 +5815,50 @@ function renderPins(){
     return;
   }
   box.innerHTML=head+'<ol class="pin-cards">'+v.map(function(x,i){
-    var chips=x.ps.map(function(ref,k){
-      var p=pinView(ref); if(!p||!p.h) return '';
-      var key=i+'-'+k, ims=p.im||[];
-      var pics=ims.length?'<div class="pin-imgs">'+ims.slice(0,4).map(function(im,n){
-          return '<button type="button" class="pin-imgb" onclick="openLightbox('+jsArg(im.url)+')" aria-label="Open picture '+(n+1)+' of '+escH(p.h)+'"><img src="'+escH(im.thumb)+'" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'bad\')"></button>'; }).join('')+'</div>':'';
-      var links=(p.u?'<a class="pr-link" href="'+escH(p.u)+'" target="_blank" rel="noopener">Open post \u2197</a>':'')+
-        (ims.length?'<a class="pr-link" href="'+escH(ims[0].url)+'" target="_blank" rel="noopener">Open picture'+(ims.length>1?'s':'')+' \u2197</a>':'');
-      return '<button type="button" class="pin-chip" id="pin-pb-'+key+'" aria-expanded="false" aria-controls="pin-pd-'+key+'" onclick="pinToggle(\''+key+'\')">\ud83d\udccc '+escH(p.h)+(ims.length?' \ud83d\uddbc':'')+'</button>'+
-        '<div class="pin-pd" id="pin-pd-'+key+'" hidden>'+(p.d?'<p>'+escH(p.d)+'</p>':'')+pics+
-          (links?'<div class="pin-links">'+links+'</div>':(p.d?'':'<p class="fd-note">No description, picture or link saved for this post.</p>'))+'</div>';
-    }).join('');
-    return '<li class="pin-card"><span class="pin-cn" aria-hidden="true">'+(i+1)+'</span><div class="pin-cb"><span class="pin-tx">'+escH(x.t)+'</span>'+(chips?'<div class="pin-chips">'+chips+'</div>':'')+'</div></li>';
+    var chips=x.ps.map(function(ref,k){ return pinPostHTML(ref,i+'-'+k); }).join('');
+    return '<li class="pin-card"><span class="pin-cn" aria-hidden="true">'+(i+1)+'</span><div class="pin-cb"><span class="pin-tx">'+escH(x.t)+'</span>'+
+      (x.ex?'<div class="pin-ex"><span class="pin-exh">\ud83d\udcdd From my life</span><span class="pin-ext">'+escH(x.ex)+'</span></div>':'')+
+      (chips?'<div class="pin-chips">'+chips+'</div>':'')+
+      '<button type="button" class="pin-detb'+(x.dt?' has':'')+'" onclick="pinDetOpen('+i+',this)" aria-label="Details for thought '+(i+1)+'">\u2139\ufe0f Details'+(x.dt?' \u2022':'')+'</button>'+
+      '</div></li>';
   }).join('')+'</ol>';
 }
+/* Details card: more about one thought. Write details and examples; see its linked posts. */
+var pinDetI=-1, pinDetFocus=null;
+function pinDetOpen(i,btn){
+  var x=pinGet()[i]; if(!x) return;
+  pinDetI=i; pinDetFocus=btn||document.activeElement;
+  var m=document.getElementById('pin-det');
+  if(!m){ m=document.createElement('div'); m.id='pin-det'; m.className='pr-modal';
+    m.setAttribute('role','dialog'); m.setAttribute('aria-modal','true'); m.setAttribute('aria-labelledby','pin-det-t');
+    m.addEventListener('click',function(e){ if(e.target===m) pinDetClose(); });
+    document.body.appendChild(m); }
+  var posts_=x.ps.map(function(ref,k){ return pinPostHTML(ref,'d'+i+'-'+k); }).join('');
+  m.innerHTML='<div class="pr-card pin-dcard">'+
+    '<div class="pr-top"><div><div class="pr-grp">My thought '+(i+1)+'</div><h2 class="pr-title pin-dt" id="pin-det-t">'+escH(x.t)+'</h2></div>'+
+      '<button type="button" class="pr-x" aria-label="Close" onclick="pinDetClose()">\u00d7</button></div>'+
+    '<label class="pin-df"><span>\u2139\ufe0f Details</span><textarea class="sin" id="pin-det-dt" rows="5" maxlength="3000" placeholder="Why this matters to me, what triggers it, what I\u2019ll do differently\u2026">'+escH(x.dt||'')+'</textarea></label>'+
+    '<label class="pin-df"><span>\ud83d\udcdd Examples from my life <small>(optional)</small></span><textarea class="sin" id="pin-det-ex" rows="3" maxlength="1000" placeholder="Times this happened to me\u2026">'+escH(x.ex||'')+'</textarea></label>'+
+    (posts_?'<div class="pin-df"><span>\ud83d\udccc Linked posts</span><div class="pin-chips">'+posts_+'</div></div>':'')+
+    '<div class="ty-foot"><button type="button" class="btn" onclick="pinDetClose()">Cancel</button><button type="button" class="btn gold" onclick="pinDetSave()">Save</button></div></div>';
+  m.hidden=false; document.body.style.overflow='hidden';
+  var f=document.getElementById('pin-det-dt'); if(f) f.focus();
+}
+function pinDetClose(){
+  var m=document.getElementById('pin-det'); if(!m||m.hidden) return;
+  m.hidden=true; document.body.style.overflow=''; pinDetI=-1;
+  if(pinDetFocus&&document.body.contains(pinDetFocus)) pinDetFocus.focus();
+}
+async function pinDetSave(){
+  var list=pinGet(), x=list[pinDetI]; if(!x){ pinDetClose(); return; }
+  x.dt=(document.getElementById('pin-det-dt')||{}).value||''; x.ex=(document.getElementById('pin-det-ex')||{}).value||'';
+  var i=pinDetI; pinDetClose(); renderPins();
+  var ok=await pinStore(list);
+  renderPins(); if(ok) showToast('Saved \u2713','success');
+  var b=document.querySelectorAll('#pin-box .pin-detb')[i]; if(b) b.focus();
+}
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') pinDetClose(); });
+
 /* ═══════════════════════════════════════════════════
    GRATEFUL TO GOD TODAY (below the Morning read): one line, saved as today's entry in the Gratitude sheet.
    If today already has a Gratitude entry, this shows and edits its first line.
@@ -7437,7 +7529,7 @@ async function importGuide(){
    Open/closed state is a display preference, so it lives in
    localStorage — no dashboard data is stored there.
 ──────────────────────────────────────────────────────── */
-var SEC_KEYS=['links','sitlib','mythoughts','goals','mlist','tyag','master','routine','htrend','food','sleepw','weekly','library','rtstats','habitperf','checklist','pillars','anchors'];
+var SEC_KEYS=['links','sitlib','goals','mlist','tyag','master','routine','htrend','food','sleepw','weekly','library','rtstats','habitperf','checklist','pillars','anchors'];
 
 function secOpen(key){
   var v=localStorage.getItem('sec_'+key);
