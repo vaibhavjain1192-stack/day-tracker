@@ -2151,3 +2151,21 @@ a.fc-post-h:hover{text-decoration:underline}
 .ty-today.on{background:rgba(201,168,76,.15);color:var(--gold)}
 .ty-today.off{background:rgba(107,191,142,.12);color:#9fd3b5}
 @media (pointer:coarse){ .ty-dow span{min-width:44px;padding:9px 8px} .pin-detb{padding:7px 12px} }
+
+/* Dec 14: My thoughts in two groups */
+.pin-grp+.pin-grp{margin-top:14px}
+.pin-gh{display:flex;align-items:center;gap:8px;margin:0;font-family:var(--fb);font-size:14px;font-weight:700;color:var(--text-1)}
+.pin-gc{font-size:11px;font-weight:600;color:var(--text-3);border:1px solid var(--border);border-radius:999px;padding:0 7px}
+.pin-gs{margin:2px 0 8px;font-size:12px;color:var(--text-3)}
+.pin-grp-t .pin-gh{color:#9fc4e6}
+.pin-grp-b .pin-gh{color:#e6c79f}
+.pin-grp-t .pin-card{border-left:3px solid rgba(127,179,213,.6)}
+.pin-grp-b .pin-card{border-left:3px solid rgba(214,170,110,.6)}
+.pin-grp-none .pin-card{border-left:3px dashed var(--border)}
+.pin-cat{display:flex;flex-wrap:wrap;gap:6px}
+.pin-catl{position:relative;cursor:pointer}
+.pin-catl input{position:absolute;opacity:0;width:1px;height:1px}
+.pin-catl span{display:inline-block;padding:5px 11px;border-radius:999px;border:1px solid var(--border);font-size:12px;color:var(--text-2)}
+.pin-catl input:checked+span{border-color:var(--gold);background:rgba(201,168,76,.15);color:var(--gold);font-weight:600}
+.pin-catl input:focus-visible+span{outline:2px solid var(--gold);outline-offset:1px}
+@media (pointer:coarse){ .pin-catl span{padding:8px 12px} }
