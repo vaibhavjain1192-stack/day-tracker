@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261213';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261214';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -826,7 +826,7 @@ function postCardHTML(p){
       var th=(typeof pinThoughtsFor==='function')?pinThoughtsFor(p):[];
       if(!th.length) return '';
       return '<div class="pst-thoughts">'+th.map(function(x){
-        return '<div class="pst-th"><span class="pst-th-l">\ud83d\udcad In My thoughts #'+x.n+'</span><span class="pst-th-t">'+escH(x.t)+'</span></div>'; }).join('')+'</div>';
+        return '<div class="pst-th"><span class="pst-th-l">\ud83d\udcad '+(x.c?escH(pinCatName(x.c).replace(/^\S+\s/,''))+' #'+x.n:'In My thoughts #'+x.n)+'</span><span class="pst-th-t">'+escH(x.t)+'</span></div>'; }).join('')+'</div>';
     })()+
     (bodyHtml?'<div style="margin-bottom:.5rem">'+bodyHtml+'</div>':'')+
     (function(){
@@ -5673,11 +5673,17 @@ function pinRef(r){
   return r?{id:String(r)}:null;
 }
 function pinNorm(x){
-  if(typeof x==='string') return {t:x,ps:[],ex:'',dt:''};
+  if(typeof x==='string') return {t:x,ps:[],ex:'',dt:'',c:''};
   var ps=Array.isArray(x&&x.ps)?x.ps:(x&&x.p?[x.p]:[]);
-  return {t:String(x&&x.t||''),ps:ps.map(pinRef).filter(Boolean),ex:String(x&&x.ex||''),dt:String(x&&x.dt||'')};
+  return {t:String(x&&x.t||''),ps:ps.map(pinRef).filter(Boolean),ex:String(x&&x.ex||''),dt:String(x&&x.dt||''),c:pinCat(x&&x.c)};
 }
-function pinOut(x){ var o={t:x.t,ps:x.ps}; if(String(x.ex||'').trim()) o.ex=String(x.ex).trim(); if(String(x.dt||'').trim()) o.dt=String(x.dt).trim(); return o; }
+/* Two groups: Thoughts control (t) and Behaviour control (b). '' = not tagged yet. */
+var PIN_CATS=[['t','\ud83e\udde0 Thoughts control','How I think about things'],['b','\ud83d\ude4b Behaviour control','How I act and react']];
+function pinCat(v){ v=String(v||'').toLowerCase(); return v==='t'||v==='b'?v:''; }
+function pinCatName(c){ var x=PIN_CATS.find(function(k){ return k[0]===c; }); return x?x[1]:'Not tagged yet'; }
+/* Number of each thought within its group, by its place in the full list */
+function pinNums(v){ var n={t:0,b:0,'':0}; return v.map(function(x){ return ++n[x.c]; }); }
+function pinOut(x){ var o={t:x.t,ps:x.ps}; if(x.c) o.c=x.c; if(String(x.ex||'').trim()) o.ex=String(x.ex).trim(); if(String(x.dt||'').trim()) o.dt=String(x.dt).trim(); return o; }
 function pinSnapOf(id){
   var p=pinPost(id);
   if(p){ var o={id:id,h:String(p.heading||''),d:String(p.desc||'').trim().slice(0,280),u:/^https?:\/\//i.test(p.url||'')?p.url:''};
@@ -5705,16 +5711,17 @@ function pinGet(){
 async function pinStore(list,quiet){
   var old=appSettings.pinThoughts, val=JSON.stringify(list.map(pinOut));
   appSettings.pinThoughts=val; try{ localStorage.setItem('pin_thoughts',val); }catch(e){}
-  pinRefreshPosts();
+  if(!pinEditing) renderPins(); pinRefreshPosts();
   var ok=await postToSheet({sheet:'Settings',name:'pinThoughts',value:val});
-  if(!ok){ appSettings.pinThoughts=old; try{ localStorage.setItem('pin_thoughts',old||'[]'); }catch(e){} pinRefreshPosts();
+  if(!ok){ appSettings.pinThoughts=old; try{ localStorage.setItem('pin_thoughts',old||'[]'); }catch(e){} if(!pinEditing) renderPins(); pinRefreshPosts();
     if(!quiet) showToast(LAST_SHEET_ERROR||'Couldn\u2019t save. Try again.','error'); }
   return ok;
 }
 /* Posts tab: which of My thoughts link to a post */
 function pinThoughtsFor(post){
   var k=pinPostKey(post), out=[];
-  pinGet().forEach(function(x,i){ if(x.ps.some(function(r){ return r.id===k; })) out.push({n:i+1,t:x.t}); });
+  var v=pinGet(), nums=pinNums(v);
+  v.forEach(function(x,i){ if(x.ps.some(function(r){ return r.id===k; })) out.push({n:nums[i],t:x.t,c:x.c}); });
   return out;
 }
 function pinRefreshPosts(){ try{ if(document.getElementById('pg-posts')&&typeof renderPosts==='function') renderPosts(); }catch(e){} }
@@ -5734,10 +5741,11 @@ function pinReadDraft(){
   pinDraft.forEach(function(d,i){
     var t=document.getElementById('pin-t-'+i); if(t) d.t=t.value;
     var e=document.getElementById('pin-ex-'+i); if(e) d.ex=e.value;
+    var c=document.querySelector('input[name="pin-c-'+i+'"]:checked'); if(c) d.c=c.value;
     d.ps=d.ps.map(function(v,k){ var s=document.getElementById('pin-p-'+i+'-'+k); return s?s.value:v; });
   });
 }
-function pinBlank(){ return {t:'',ps:[],ex:'',dt:'',exOpen:false}; }
+function pinBlank(){ return {t:'',ps:[],ex:'',dt:'',c:'',exOpen:false}; }
 function pinAdd(){ pinReadDraft(); if(pinDraft.length>=PIN_MAX){ showToast('That\u2019s the most for now ('+PIN_MAX+').','error'); return; } pinDraft.push(pinBlank()); renderPins(); var f=document.getElementById('pin-t-'+(pinDraft.length-1)); if(f) f.focus(); }
 function pinMove(i,dir){
   pinReadDraft(); var to=i+dir; if(to<0||to>=pinDraft.length) return;
@@ -5751,7 +5759,7 @@ function pinOpenEx(i){ pinReadDraft(); pinDraft[i].exOpen=true; renderPins(); va
 async function pinSave(){
   pinReadDraft();
   var v=(pinDraft||[]).map(function(d){ var seen={};
-      return {t:String(d.t||'').trim(),ex:String(d.ex||'').trim(),dt:d.dt||'',ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)}; })
+      return {t:String(d.t||'').trim(),ex:String(d.ex||'').trim(),dt:d.dt||'',c:pinCat(d.c),ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)}; })
     .filter(function(d){ return d.t; });
   pinEditing=false; pinDraft=null; pinAuto=false; renderPins();
   var ok=await pinStore(v);
@@ -5761,7 +5769,7 @@ async function pinSave(){
 function pinEdit(on){
   pinAuto=false; pinEditing=on;
   if(on){ pinSnap={}; pinGet().forEach(function(x){ x.ps.forEach(function(r){ if(r.h) pinSnap[r.id]=r; }); }); }
-  pinDraft=on?pinGet().map(function(x){ return {t:x.t,ex:x.ex,dt:x.dt,exOpen:!!x.ex,ps:x.ps.map(function(r){ return r.id; })}; }):null;
+  pinDraft=on?pinGet().map(function(x){ return {t:x.t,ex:x.ex,dt:x.dt,c:x.c,exOpen:!!x.ex,ps:x.ps.map(function(r){ return r.id; })}; }):null;
   if(on&&!pinDraft.length) pinDraft.push(pinBlank());
   renderPins(); if(on){ var f=document.getElementById('pin-t-0'); if(f) f.focus(); }
 }
@@ -5797,6 +5805,8 @@ function renderPins(){
             '<button type="button" class="pin-mv" id="pin-mv-'+i+'u" onclick="pinMove('+i+',-1)"'+(i?'':' disabled')+' aria-label="Move thought '+(i+1)+' up">\u2191</button>'+
             '<button type="button" class="pin-mv" id="pin-mv-'+i+'d" onclick="pinMove('+i+',1)"'+(i<pinDraft.length-1?'':' disabled')+' aria-label="Move thought '+(i+1)+' down">\u2193</button></div><div class="pin-fields">'+
           '<textarea class="sin pin-tin" id="pin-t-'+i+'" rows="2" maxlength="400" placeholder="'+(i===0?'e.g. Today is Yours, God. I do my part.':'Thought '+(i+1))+'" aria-label="Thought '+(i+1)+'">'+escH(d.t||'')+'</textarea>'+
+          '<div class="pin-cat" role="radiogroup" aria-label="Group for thought '+(i+1)+'">'+PIN_CATS.map(function(k){
+            return '<label class="pin-catl"><input type="radio" name="pin-c-'+i+'" value="'+k[0]+'"'+(d.c===k[0]?' checked':'')+' aria-label="'+k[1].replace(/^\S+\s/,'')+'"><span>'+k[1].replace(' control','')+'</span></label>'; }).join('')+'</div>'+
           (d.exOpen||d.ex?'<label class="pin-exl"><span>\ud83d\udcdd Examples from my life <small>(optional)</small></span><textarea class="sin" id="pin-ex-'+i+'" rows="2" maxlength="1000" placeholder="e.g. 1. Maa\u2019s behaviour  2. A work call last week">'+escH(d.ex||'')+'</textarea></label>':'')+
           d.ps.map(function(p,k){
             return '<div class="pin-prow"><select class="sin pin-sel" id="pin-p-'+i+'-'+k+'" aria-label="Post '+(k+1)+' for thought '+(i+1)+'">'+opts(p)+'</select>'+
@@ -5814,14 +5824,23 @@ function renderPins(){
       '<div class="fd-hint">These stay here every day until you change them.</div></div>';
     return;
   }
-  box.innerHTML=head+'<ol class="pin-cards">'+v.map(function(x,i){
+  var nums=pinNums(v);
+  var card=function(x,i){
     var chips=x.ps.map(function(ref,k){ return pinPostHTML(ref,i+'-'+k); }).join('');
-    return '<li class="pin-card"><span class="pin-cn" aria-hidden="true">'+(i+1)+'</span><div class="pin-cb"><span class="pin-tx">'+escH(x.t)+'</span>'+
-      (x.ex?'<div class="pin-ex"><span class="pin-exh">\ud83d\udcdd From my life</span><span class="pin-ext">'+escH(x.ex)+'</span></div>':'')+
+    return '<li class="pin-card"><span class="pin-cn" aria-hidden="true">'+nums[i]+'</span><div class="pin-cb"><span class="pin-tx">'+escH(x.t)+'</span>'+
+      (x.ex?'<div class="pin-ex"><span class="pin-exh">📝 From my life</span><span class="pin-ext">'+escH(x.ex)+'</span></div>':'')+
       (chips?'<div class="pin-chips">'+chips+'</div>':'')+
-      '<button type="button" class="pin-detb'+(x.dt?' has':'')+'" onclick="pinDetOpen('+i+',this)" aria-label="Details for thought '+(i+1)+'">\u2139\ufe0f Details'+(x.dt?' \u2022':'')+'</button>'+
+      '<button type="button" class="pin-detb'+(x.dt?' has':'')+'" onclick="pinDetOpen('+i+',this)" aria-label="Details for thought: '+escH(x.t.slice(0,60))+'">ℹ️ Details'+(x.dt?' •':'')+'</button>'+
       '</div></li>';
-  }).join('')+'</ol>';
+  };
+  var groups=PIN_CATS.concat([['','Not tagged yet','Tap ✎ Edit and pick a group for each']]).map(function(k){
+    var idx=[]; v.forEach(function(x,i){ if(x.c===k[0]) idx.push(i); });
+    if(!idx.length&&k[0]==='') return '';
+    return '<section class="pin-grp pin-grp-'+(k[0]||'none')+'"><h3 class="pin-gh"><span>'+k[1]+'</span><span class="pin-gc">'+idx.length+'</span></h3>'+
+      '<p class="pin-gs">'+k[2]+'</p>'+
+      (idx.length?'<ol class="pin-cards">'+idx.map(function(i){ return card(v[i],i); }).join('')+'</ol>':'<div class="fd-note">Nothing here yet. Tap ✎ Edit to tag a thought.</div>')+'</section>';
+  }).join('');
+  box.innerHTML=head+groups;
 }
 /* Details card: more about one thought. Write details and examples; see its linked posts. */
 var pinDetI=-1, pinDetFocus=null;
@@ -5835,7 +5854,7 @@ function pinDetOpen(i,btn){
     document.body.appendChild(m); }
   var posts_=x.ps.map(function(ref,k){ return pinPostHTML(ref,'d'+i+'-'+k); }).join('');
   m.innerHTML='<div class="pr-card pin-dcard">'+
-    '<div class="pr-top"><div><div class="pr-grp">My thought '+(i+1)+'</div><h2 class="pr-title pin-dt" id="pin-det-t">'+escH(x.t)+'</h2></div>'+
+    '<div class="pr-top"><div><div class="pr-grp">'+escH(pinCatName(x.c))+' \u00b7 '+pinNums(pinGet())[i]+'</div><h2 class="pr-title pin-dt" id="pin-det-t">'+escH(x.t)+'</h2></div>'+
       '<button type="button" class="pr-x" aria-label="Close" onclick="pinDetClose()">\u00d7</button></div>'+
     '<label class="pin-df"><span>\u2139\ufe0f Details</span><textarea class="sin" id="pin-det-dt" rows="5" maxlength="3000" placeholder="Why this matters to me, what triggers it, what I\u2019ll do differently\u2026">'+escH(x.dt||'')+'</textarea></label>'+
     '<label class="pin-df"><span>\ud83d\udcdd Examples from my life <small>(optional)</small></span><textarea class="sin" id="pin-det-ex" rows="3" maxlength="1000" placeholder="Times this happened to me\u2026">'+escH(x.ex||'')+'</textarea></label>'+
