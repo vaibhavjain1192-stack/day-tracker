@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261214';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261217';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -5736,6 +5736,9 @@ async function loadSettingsDirect(){
   var r=await sheetFetch(WORKER_URL+'?action=getSettings',null,20000);
   if(r&&r.status==='ok'&&r.settings) replaceSettingsFromSheet(r.settings); else { stLoaded=true; renderPins(); }
 }
+/* Editing happens one thought at a time: ✎ Edit on a card (pinOne = its index) or + Add (pinOne = -1).
+   pinDraft holds that single thought, so the post / example helpers below work on index 0. */
+var pinOne=null;
 function pinReadDraft(){
   if(!pinDraft) return;
   pinDraft.forEach(function(d,i){
@@ -5745,34 +5748,49 @@ function pinReadDraft(){
     d.ps=d.ps.map(function(v,k){ var s=document.getElementById('pin-p-'+i+'-'+k); return s?s.value:v; });
   });
 }
-function pinBlank(){ return {t:'',ps:[],ex:'',dt:'',c:'',exOpen:false}; }
-function pinAdd(){ pinReadDraft(); if(pinDraft.length>=PIN_MAX){ showToast('That\u2019s the most for now ('+PIN_MAX+').','error'); return; } pinDraft.push(pinBlank()); renderPins(); var f=document.getElementById('pin-t-'+(pinDraft.length-1)); if(f) f.focus(); }
-function pinMove(i,dir){
-  pinReadDraft(); var to=i+dir; if(to<0||to>=pinDraft.length) return;
-  var x=pinDraft[i]; pinDraft[i]=pinDraft[to]; pinDraft[to]=x; renderPins();
-  var b=document.getElementById('pin-mv-'+to+(dir<0?'u':'d'))||document.getElementById('pin-mv-'+to+(dir<0?'d':'u')); if(b) b.focus();
+function pinBlank(c){ return {t:'',ps:[],ex:'',dt:'',c:c||'',exOpen:false}; }
+function pinFocusOne(){ var f=document.getElementById('pin-t-0'); if(f){ f.focus(); f.scrollIntoView({block:'center',behavior:'smooth'}); } }
+function pinOpenOne(i){
+  if(pinOne!==null&&!pinConfirmLeave()) return;
+  var v=pinGet();
+  pinSnap={}; v.forEach(function(x){ x.ps.forEach(function(r){ if(r.h) pinSnap[r.id]=r; }); });
+  if(i<0){ if(v.length>=PIN_MAX){ showToast('That\u2019s the most for now ('+PIN_MAX+').','error'); return; } pinDraft=[pinBlank()]; }
+  else{ var x=v[i]; if(!x) return; pinDraft=[{t:x.t,ex:x.ex,dt:x.dt,c:x.c,exOpen:!!x.ex,ps:x.ps.map(function(r){ return r.id; })}]; }
+  pinOne=i; pinEditing=true; pinAuto=false; renderPins(); pinFocusOne();
 }
-function pinRemove(i){ pinReadDraft(); pinDraft.splice(i,1); if(!pinDraft.length) pinDraft.push(pinBlank()); renderPins(); }
+/* Leaving one open edit for another: keep it if nothing was typed, otherwise ask. */
+function pinConfirmLeave(){
+  pinReadDraft(); var d=pinDraft&&pinDraft[0]; if(!d) return true;
+  var orig=pinOne>=0?pinGet()[pinOne]:null;
+  var changed=orig?(d.t!==orig.t||d.ex!==orig.ex||d.c!==orig.c||d.ps.join()!==orig.ps.map(function(r){ return r.id; }).join()):!!(d.t.trim()||d.ex.trim()||d.ps.length);
+  return !changed||confirm('Discard the changes to the thought you were editing?');
+}
+function pinCancelOne(){ var i=pinOne; pinOne=null; pinDraft=null; pinEditing=false; renderPins(); var b=i>=0?document.querySelector('#pin-box .pin-card[data-i="'+i+'"] .pin-edb'):document.querySelector('#pin-box .pin-addt'); if(b) b.focus(); }
 function pinAddPost(i){ pinReadDraft(); var d=pinDraft[i]; if(d.ps.length>=PIN_POSTS){ showToast('Up to '+PIN_POSTS+' posts per thought.','error'); return; } d.ps.push(''); renderPins(); var s=document.getElementById('pin-p-'+i+'-'+(d.ps.length-1)); if(s) s.focus(); }
-function pinRemovePost(i,k){ pinReadDraft(); pinDraft[i].ps.splice(k,1); renderPins(); var b=document.querySelector('#pin-box .pin-row:nth-child('+(i+1)+') .pin-addp'); if(b) b.focus(); }
+function pinRemovePost(i,k){ pinReadDraft(); pinDraft[i].ps.splice(k,1); renderPins(); var b=document.querySelector('#pin-box .pin-one .pin-addp'); if(b) b.focus(); }
 function pinOpenEx(i){ pinReadDraft(); pinDraft[i].exOpen=true; renderPins(); var e=document.getElementById('pin-ex-'+i); if(e) e.focus(); }
-async function pinSave(){
+async function pinSaveOne(){
   pinReadDraft();
-  var v=(pinDraft||[]).map(function(d){ var seen={};
-      return {t:String(d.t||'').trim(),ex:String(d.ex||'').trim(),dt:d.dt||'',c:pinCat(d.c),ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)}; })
-    .filter(function(d){ return d.t; });
-  pinEditing=false; pinDraft=null; pinAuto=false; renderPins();
-  var ok=await pinStore(v);
-  if(!ok){ pinEdit(true); return; }
+  var d=pinDraft[0], seen={}, t=String(d.t||'').trim();
+  if(!t){ showToast('Write the thought first.','error'); pinFocusOne(); return; }
+  var x={t:t,ex:String(d.ex||'').trim(),dt:d.dt||'',c:pinCat(d.c),ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)};
+  var list=pinGet(), at=pinOne;
+  if(at>=0&&list[at]) list[at]=x; else { list.push(x); at=list.length-1; }
+  pinOne=null; pinDraft=null; pinEditing=false;
+  var ok=await pinStore(list);
+  if(!ok){ pinOpenOne(at<list.length?at:-1); return; }
   showToast('Saved \u2713','success');
+  var b=document.querySelector('#pin-box .pin-card[data-i="'+at+'"] .pin-edb'); if(b) b.focus();
 }
-function pinEdit(on){
-  pinAuto=false; pinEditing=on;
-  if(on){ pinSnap={}; pinGet().forEach(function(x){ x.ps.forEach(function(r){ if(r.h) pinSnap[r.id]=r; }); }); }
-  pinDraft=on?pinGet().map(function(x){ return {t:x.t,ex:x.ex,dt:x.dt,c:x.c,exOpen:!!x.ex,ps:x.ps.map(function(r){ return r.id; })}; }):null;
-  if(on&&!pinDraft.length) pinDraft.push(pinBlank());
-  renderPins(); if(on){ var f=document.getElementById('pin-t-0'); if(f) f.focus(); }
+async function pinDeleteOne(){
+  var i=pinOne; if(i===null||i<0) return pinCancelOne();
+  var list=pinGet(); if(!list[i]) return pinCancelOne();
+  if(!confirm('Delete this thought?')) return;
+  list.splice(i,1); pinOne=null; pinDraft=null; pinEditing=false;
+  if(await pinStore(list)) showToast('Deleted','success');
 }
+/* Kept for older calls: the old "edit everything" mode now opens + Add. */
+function pinEdit(on){ if(on) pinOpenOne(-1); else pinCancelOne(); }
 function pinToggle(id){ var el=document.getElementById('pin-pd-'+id), b=document.getElementById('pin-pb-'+id); if(!el) return; el.hidden=!el.hidden; if(b) b.setAttribute('aria-expanded',!el.hidden); }
 /* One linked post: chip + its panel (description, pictures, links). key makes the ids unique. */
 function pinPostHTML(ref,key){
@@ -5786,62 +5804,148 @@ function pinPostHTML(ref,key){
     '<div class="pin-pd" id="pin-pd-'+key+'" hidden>'+(p.d?'<p>'+escH(p.d)+'</p>':'')+pics+
       (links?'<div class="pin-links">'+links+'</div>':(p.d?'':'<p class="fd-note">No description, picture or link saved for this post.</p>'))+'</div>';
 }
+function pinFormHTML(d,isNew){
+  var i=0, all=(posts||[]).filter(function(x){ return x&&x.heading; });
+  var opts=function(sel){
+    var missing=sel&&!all.some(function(x){ return pinPostKey(x)===sel; });
+    return '<option value="">Choose a saved post\u2026</option>'+
+      (missing?'<option value="'+escH(sel)+'" selected>'+escH((pinSnap[sel]&&pinSnap[sel].h)||'Linked post (loading\u2026)')+'</option>':'')+all.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'\u2026':x.heading;
+    return '<option value="'+escH(k)+'"'+(k===sel?' selected':'')+'>'+escH(h)+'</option>'; }).join(''); };
+  return '<div class="pin-one" role="group" aria-label="'+(isNew?'New thought':'Edit thought')+'">'+
+    '<div class="pin-fields">'+
+      '<textarea class="sin pin-tin" id="pin-t-0" rows="2" maxlength="400" placeholder="e.g. Today is Yours, God. I do my part." aria-label="Thought">'+escH(d.t||'')+'</textarea>'+
+      '<div class="pin-cat" role="radiogroup" aria-label="Group">'+PIN_CATS.map(function(k){
+        return '<label class="pin-catl"><input type="radio" name="pin-c-0" value="'+k[0]+'"'+(d.c===k[0]?' checked':'')+' aria-label="'+k[1].replace(/^\S+\s/,'')+'"><span>'+k[1].replace(' control','')+'</span></label>'; }).join('')+'</div>'+
+      (d.exOpen||d.ex?'<label class="pin-exl"><span>\ud83d\udcdd Examples from my life <small>(optional)</small></span><textarea class="sin" id="pin-ex-0" rows="2" maxlength="1000" placeholder="e.g. 1. Maa\u2019s behaviour  2. A work call last week">'+escH(d.ex||'')+'</textarea></label>':'')+
+      d.ps.map(function(p,k){
+        return '<div class="pin-prow"><select class="sin pin-sel" id="pin-p-0-'+k+'" aria-label="Linked post '+(k+1)+'">'+opts(p)+'</select>'+
+          '<button type="button" class="pin-px" onclick="pinRemovePost(0,'+k+')" aria-label="Remove linked post '+(k+1)+'">\u2212</button></div>';
+      }).join('')+
+      '<div class="pin-adds">'+
+        (all.length?'<button type="button" class="pin-addp" onclick="pinAddPost(0)"'+(d.ps.length>=PIN_POSTS?' disabled':'')+'>+ \ud83d\udccc '+(d.ps.length?'Another post':'Link a post')+'</button>'
+          :'<span class="pin-addp pin-wait" aria-live="polite">\ud83d\udccc Loading your saved posts\u2026</span>')+
+        (d.exOpen||d.ex?'':'<button type="button" class="pin-addp pin-addex" onclick="pinOpenEx(0)">+ \ud83d\udcdd Example from my life</button>')+
+      '</div>'+
+      '<div class="ty-foot pin-foot">'+(isNew?'':'<button type="button" class="btn pin-del" onclick="pinDeleteOne()">Delete</button>')+'<span class="pin-sp"></span>'+
+        '<button type="button" class="btn" onclick="pinCancelOne()">Cancel</button><button type="button" class="btn gold" onclick="pinSaveOne()">Save</button></div>'+
+    '</div></div>';
+}
 function renderPins(){
   var box=document.getElementById('pin-box'); if(!box) return;
+  if(pinDrag) return;                                   // don't redraw under a drag
   var v=pinGet();
-  if(pinAuto&&v.length){ pinEditing=false; pinDraft=null; pinAuto=false; }
-  if(!pinEditing&&!v.length){ pinEditing=true; pinAuto=true; pinDraft=[pinBlank(),pinBlank(),pinBlank()]; }
+  if(pinAuto&&v.length){ pinOne=null; pinDraft=null; pinEditing=false; pinAuto=false; }
+  if(pinOne===null&&!v.length){ pinOne=-1; pinDraft=[pinBlank()]; pinEditing=true; pinAuto=true; }
+  if(pinOne!==null&&pinOne>=0&&!v[pinOne]){ pinOne=null; pinDraft=null; pinEditing=false; }
   var head='<div class="pin-top"><span class="pin-lbl">\ud83d\udcad My thoughts</span>'+
-    (!pinEditing?'<button type="button" class="mt-editbtn" onclick="pinEdit(true)" aria-label="Change my thoughts">\u270e Edit</button>':'')+'</div>';
-  if(pinEditing){
-    var all=(posts||[]).filter(function(x){ return x&&x.heading; });
-    var opts=function(sel){
-      var missing=sel&&!all.some(function(x){ return pinPostKey(x)===sel; });
-      return '<option value="">Choose a saved post\u2026</option>'+
-        (missing?'<option value="'+escH(sel)+'" selected>'+escH((pinSnap[sel]&&pinSnap[sel].h)||'Linked post (loading\u2026)')+'</option>':'')+all.map(function(x){ var k=pinPostKey(x), h=x.heading.length>60?x.heading.slice(0,59)+'\u2026':x.heading;
-      return '<option value="'+escH(k)+'"'+(k===sel?' selected':'')+'>'+escH(h)+'</option>'; }).join(''); };
-    box.innerHTML=head+'<div class="pin-form">'+pinDraft.map(function(d,i){
-        return '<div class="pin-row"><div class="pin-ord"><span class="pin-n">'+(i+1)+'</span>'+
-            '<button type="button" class="pin-mv" id="pin-mv-'+i+'u" onclick="pinMove('+i+',-1)"'+(i?'':' disabled')+' aria-label="Move thought '+(i+1)+' up">\u2191</button>'+
-            '<button type="button" class="pin-mv" id="pin-mv-'+i+'d" onclick="pinMove('+i+',1)"'+(i<pinDraft.length-1?'':' disabled')+' aria-label="Move thought '+(i+1)+' down">\u2193</button></div><div class="pin-fields">'+
-          '<textarea class="sin pin-tin" id="pin-t-'+i+'" rows="2" maxlength="400" placeholder="'+(i===0?'e.g. Today is Yours, God. I do my part.':'Thought '+(i+1))+'" aria-label="Thought '+(i+1)+'">'+escH(d.t||'')+'</textarea>'+
-          '<div class="pin-cat" role="radiogroup" aria-label="Group for thought '+(i+1)+'">'+PIN_CATS.map(function(k){
-            return '<label class="pin-catl"><input type="radio" name="pin-c-'+i+'" value="'+k[0]+'"'+(d.c===k[0]?' checked':'')+' aria-label="'+k[1].replace(/^\S+\s/,'')+'"><span>'+k[1].replace(' control','')+'</span></label>'; }).join('')+'</div>'+
-          (d.exOpen||d.ex?'<label class="pin-exl"><span>\ud83d\udcdd Examples from my life <small>(optional)</small></span><textarea class="sin" id="pin-ex-'+i+'" rows="2" maxlength="1000" placeholder="e.g. 1. Maa\u2019s behaviour  2. A work call last week">'+escH(d.ex||'')+'</textarea></label>':'')+
-          d.ps.map(function(p,k){
-            return '<div class="pin-prow"><select class="sin pin-sel" id="pin-p-'+i+'-'+k+'" aria-label="Post '+(k+1)+' for thought '+(i+1)+'">'+opts(p)+'</select>'+
-              '<button type="button" class="pin-px" onclick="pinRemovePost('+i+','+k+')" aria-label="Remove post '+(k+1)+' from thought '+(i+1)+'">\u2212</button></div>';
-          }).join('')+
-          '<div class="pin-adds">'+
-          (all.length?'<button type="button" class="pin-addp" onclick="pinAddPost('+i+')"'+(d.ps.length>=PIN_POSTS?' disabled':'')+' aria-label="Link a saved post to thought '+(i+1)+'">+ \ud83d\udccc '+(d.ps.length?'Another post':'Link a post')+'</button>'
-            :'<span class="pin-addp pin-wait" aria-live="polite">\ud83d\udccc Loading your saved posts\u2026</span>')+
-          (d.exOpen||d.ex?'':'<button type="button" class="pin-addp pin-addex" onclick="pinOpenEx('+i+')" aria-label="Add an example from my life to thought '+(i+1)+'">+ \ud83d\udcdd Example from my life</button>')+
-          '</div></div><button type="button" class="pin-x" onclick="pinRemove('+i+')" aria-label="Remove thought '+(i+1)+'">\u2212</button></div>';
-      }).join('')+
-      '<div class="ty-foot pin-foot"><button type="button" class="btn pin-add" onclick="pinAdd()"'+(pinDraft.length>=PIN_MAX?' disabled':'')+'>+ Add thought</button><span class="pin-sp"></span>'+
-      (v.length?'<button type="button" class="btn" onclick="pinEdit(false)">Cancel</button>':'')+
-      '<button type="button" class="btn gold" onclick="pinSave()">Save</button></div>'+
-      '<div class="fd-hint">These stay here every day until you change them.</div></div>';
-    return;
-  }
+    (pinOne===-1?'':'<button type="button" class="mt-editbtn pin-addt" onclick="pinOpenOne(-1)" aria-label="Add a thought">+ Add</button>')+'</div>';
+  var newForm=pinOne===-1?'<div class="pin-card pin-card-new">'+pinFormHTML(pinDraft[0],true)+'</div>':'';
   var nums=pinNums(v);
   var card=function(x,i){
+    if(pinOne===i) return '<li class="pin-card pin-card-ed" data-i="'+i+'">'+pinFormHTML(pinDraft[0],false)+'</li>';
     var chips=x.ps.map(function(ref,k){ return pinPostHTML(ref,i+'-'+k); }).join('');
-    return '<li class="pin-card"><span class="pin-cn" aria-hidden="true">'+nums[i]+'</span><div class="pin-cb"><span class="pin-tx">'+escH(x.t)+'</span>'+
-      (x.ex?'<div class="pin-ex"><span class="pin-exh">📝 From my life</span><span class="pin-ext">'+escH(x.ex)+'</span></div>':'')+
+    return '<li class="pin-card" data-i="'+i+'">'+
+      '<div class="pin-side"><button type="button" class="pin-drag" data-i="'+i+'" aria-label="Move: '+escH(x.t.slice(0,50))+'. Drag, or use the up and down arrow keys." title="Drag to reorder">\u283f</button>'+
+        '<span class="pin-cn" aria-hidden="true">'+nums[i]+'</span></div>'+
+      '<div class="pin-cb"><span class="pin-tx">'+escH(x.t)+'</span>'+
+      (x.ex?'<div class="pin-ex"><span class="pin-exh">\ud83d\udcdd From my life</span><span class="pin-ext">'+escH(x.ex)+'</span></div>':'')+
       (chips?'<div class="pin-chips">'+chips+'</div>':'')+
-      '<button type="button" class="pin-detb'+(x.dt?' has':'')+'" onclick="pinDetOpen('+i+',this)" aria-label="Details for thought: '+escH(x.t.slice(0,60))+'">ℹ️ Details'+(x.dt?' •':'')+'</button>'+
+      '<div class="pin-acts"><button type="button" class="pin-detb'+(x.dt?' has':'')+'" onclick="pinDetOpen('+i+',this)" aria-label="Details for: '+escH(x.t.slice(0,60))+'">\u2139\ufe0f Details'+(x.dt?' \u2022':'')+'</button>'+
+        '<button type="button" class="pin-detb pin-edb" onclick="pinOpenOne('+i+')" aria-label="Edit: '+escH(x.t.slice(0,60))+'">\u270e Edit</button></div>'+
       '</div></li>';
   };
-  var groups=PIN_CATS.concat([['','Not tagged yet','Tap ✎ Edit and pick a group for each']]).map(function(k){
+  var groups=PIN_CATS.concat([['','Not tagged yet','Tap \u270e Edit on a thought to pick its group']]).map(function(k){
     var idx=[]; v.forEach(function(x,i){ if(x.c===k[0]) idx.push(i); });
     if(!idx.length&&k[0]==='') return '';
-    return '<section class="pin-grp pin-grp-'+(k[0]||'none')+'"><h3 class="pin-gh"><span>'+k[1]+'</span><span class="pin-gc">'+idx.length+'</span></h3>'+
+    return '<section class="pin-grp pin-grp-'+(k[0]||'none')+'" data-c="'+k[0]+'"><h3 class="pin-gh"><span>'+k[1]+'</span><span class="pin-gc">'+idx.length+'</span></h3>'+
       '<p class="pin-gs">'+k[2]+'</p>'+
-      (idx.length?'<ol class="pin-cards">'+idx.map(function(i){ return card(v[i],i); }).join('')+'</ol>':'<div class="fd-note">Nothing here yet. Tap ✎ Edit to tag a thought.</div>')+'</section>';
+      '<ol class="pin-cards">'+idx.map(function(i){ return card(v[i],i); }).join('')+'</ol>'+
+      (idx.length?'':'<div class="fd-note pin-empty">Nothing here yet. Drag a thought here, or use \u270e Edit to pick this group.</div>')+'</section>';
   }).join('');
-  box.innerHTML=head+groups;
+  box.innerHTML=head+newForm+(v.length?groups:'')+(pinOne===-1&&!v.length?'<div class="fd-hint">These stay here every day until you change them.</div>':'');
 }
+
+/* ── Drag to reorder (finger or mouse) on the ⠿ handle; dropping in the other group moves the thought there.
+   Keyboard: focus the handle, ↑ / ↓ moves it one place (and across into the next group at the edges). ── */
+var pinDrag=null;
+function pinDragStart(e){
+  var h=e.target.closest&&e.target.closest('.pin-drag'); if(!h||pinOne!==null) return;
+  if(e.button!==undefined&&e.button!==0) return;
+  e.preventDefault();
+  var li=h.closest('.pin-card'), r=li.getBoundingClientRect();
+  var ph=document.createElement('li'); ph.className='pin-ph'; ph.style.height=r.height+'px';
+  li.parentNode.insertBefore(ph,li);
+  li.classList.add('pin-lifting'); li.style.width=r.width+'px'; li.style.left=r.left+'px'; li.style.top=r.top+'px';
+  document.body.appendChild(li);
+  pinDrag={li:li,ph:ph,i:+li.getAttribute('data-i'),dy:e.clientY-r.top,y:e.clientY,id:e.pointerId,moved:false};
+  try{ h.setPointerCapture(e.pointerId); }catch(x){}
+  document.body.classList.add('pin-dragging');
+}
+function pinDragMove(e){
+  var d=pinDrag; if(!d||e.pointerId!==d.id) return;
+  e.preventDefault(); d.y=e.clientY; d.moved=true;
+  d.li.style.top=(e.clientY-d.dy)+'px';
+  var box=document.getElementById('pin-box'), y=e.clientY;
+  // which group is under the finger
+  var secs=[].slice.call(box.querySelectorAll('.pin-grp')), sec=secs[0];
+  secs.forEach(function(s){ if(s.getBoundingClientRect().top-8<=y) sec=s; });
+  if(!sec) return;
+  var ol=sec.querySelector('.pin-cards'), cards=[].slice.call(ol.querySelectorAll('.pin-card')), before=null;
+  for(var k=0;k<cards.length;k++){ var cr=cards[k].getBoundingClientRect(); if(y<cr.top+cr.height/2){ before=cards[k]; break; } }
+  if(before) ol.insertBefore(d.ph,before); else ol.appendChild(d.ph);
+  sec.classList.add('pin-over'); secs.forEach(function(s){ if(s!==sec) s.classList.remove('pin-over'); });
+  // scroll when near the screen edges
+  var edge=70, vh=window.innerHeight;
+  if(y<edge) window.scrollBy(0,-Math.ceil((edge-y)/4)); else if(y>vh-edge) window.scrollBy(0,Math.ceil((y-(vh-edge))/4));
+}
+async function pinDragEnd(e){
+  var d=pinDrag; if(!d||(e&&e.pointerId!==d.id)) return;
+  pinDrag=null; document.body.classList.remove('pin-dragging');
+  var box=document.getElementById('pin-box');
+  [].slice.call(box.querySelectorAll('.pin-grp')).forEach(function(s){ s.classList.remove('pin-over'); });
+  var sec=d.ph.closest('.pin-grp'), c=sec?sec.getAttribute('data-c'):null;
+  // the card right after the placeholder (in that group) tells us where to insert
+  var next=d.ph.nextElementSibling; while(next&&!next.classList.contains('pin-card')) next=next.nextElementSibling;
+  var prev=d.ph.previousElementSibling; while(prev&&!prev.classList.contains('pin-card')) prev=prev.previousElementSibling;
+  d.li.remove(); d.ph.remove();
+  if(!d.moved||c===null){ renderPins(); return; }
+  pinMoveTo(d.i,c,next?+next.getAttribute('data-i'):null,prev?+prev.getAttribute('data-i'):null);
+}
+/* Move thought s into group c, before card `before` (or after card `after`, or to the end of the list). */
+async function pinMoveTo(s,c,before,after){
+  var list=pinGet(), x=list[s]; if(!x) return;
+  var same=x.c===c&&((before!==null&&before===s+1&&after===s-1)||(before===null&&after===s)||(after===null&&before===s));
+  x.c=pinCat(c);
+  list.splice(s,1);
+  var adj=function(j){ return j>s?j-1:j; };
+  var at=before!==null?adj(before):(after!==null?adj(after)+1:list.length);
+  list.splice(at,0,x);
+  if(same){ renderPins(); return; }
+  await pinStore(list);
+  var h=document.querySelector('#pin-box .pin-card[data-i="'+at+'"] .pin-drag'); if(h) h.focus();
+}
+function pinDragKey(e){
+  var h=e.target.closest&&e.target.closest('.pin-drag'); if(!h||(e.key!=='ArrowUp'&&e.key!=='ArrowDown')) return;
+  e.preventDefault();
+  var v=pinGet(), i=+h.getAttribute('data-i'), x=v[i]; if(!x) return;
+  var order=PIN_CATS.map(function(k){ return k[0]; }).concat(['']);
+  var same=v.map(function(y,j){ return y.c===x.c?j:-1; }).filter(function(j){ return j>-1; }), pos=same.indexOf(i);
+  if(e.key==='ArrowUp'){
+    if(pos>0) return pinMoveTo(i,x.c,same[pos-1],null);
+    var gi=order.indexOf(x.c); if(gi>0){ var pc=order[gi-1], ps=v.map(function(y,j){ return y.c===pc?j:-1; }).filter(function(j){ return j>-1; });
+      return pinMoveTo(i,pc,null,ps.length?ps[ps.length-1]:null); }
+  } else {
+    if(pos<same.length-1) return pinMoveTo(i,x.c,null,same[pos+1]);
+    var gj=order.indexOf(x.c); if(gj<order.length-1&&order[gj+1]!==''){ var nc=order[gj+1], ns=v.map(function(y,j){ return y.c===nc?j:-1; }).filter(function(j){ return j>-1; });
+      return pinMoveTo(i,nc,ns.length?ns[0]:null,null); }
+  }
+}
+document.addEventListener('pointerdown',function(e){ if(e.target.closest&&e.target.closest('#pin-box .pin-drag')) pinDragStart(e); });
+document.addEventListener('pointermove',function(e){ if(pinDrag) pinDragMove(e); },{passive:false});
+document.addEventListener('pointerup',function(e){ if(pinDrag) pinDragEnd(e); });
+document.addEventListener('pointercancel',function(e){ if(pinDrag) pinDragEnd(e); });
+document.addEventListener('keydown',function(e){ if(e.target.closest&&e.target.closest('#pin-box .pin-drag')) pinDragKey(e); });
+
 /* Details card: more about one thought. Write details and examples; see its linked posts. */
 var pinDetI=-1, pinDetFocus=null;
 function pinDetOpen(i,btn){
