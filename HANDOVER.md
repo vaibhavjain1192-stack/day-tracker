@@ -578,3 +578,10 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 - The repo is connected to Claude (Claude GitHub App on day-tracker). Page files (index.html, app.js, styles.css, sw.js) are now committed and pushed to main by Claude after the user says "deploy"; GitHub Pages serves main.
 - Code.gs is NOT in this repo; Apps Script is still pasted and deployed by hand, first, whenever a change touches it.
 - Fixed: the earlier manual upload had cut app.js (line 1464 of 8816) and styles.css (line 1209 of 2214) short; full files restored in commit 9f68010.
+
+## Dec 19 — Code.gs deploys automatically too
+- Code.gs lives in the PRIVATE repo vaibhavjain1192-stack/day-tracker-script (kept out of this public repo: it holds personal text).
+- Pushing Code.gs there runs .github/workflows/deploy.yml (clasp 2.4.2): pull live project → back up live Code.gs to backups/ if it differs → push → `clasp deploy -i DEPLOYMENT_ID` (same /exec URL) → ping → write deploy-status.json.
+- Secrets in that repo: CLASPRC_JSON (from `npx @google/clasp@2.4.2 login`, all permissions ticked), SCRIPT_ID, DEPLOYMENT_ID. Auth error later → log in again and update CLASPRC_JSON.
+- Deploy order when both change: push Code.gs to day-tracker-script, wait for deploy-status.json = success, then push page files here.
+- First automated deploy: 2026-12-19, Apps Script version 82; live code matched the repo.
