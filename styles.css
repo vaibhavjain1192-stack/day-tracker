@@ -2212,3 +2212,19 @@ body.pin-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .pin-lg.pin-grp-t .pin-ll{border-left:3px solid rgba(127,179,213,.6)}
 .pin-lg.pin-grp-b .pin-ll{border-left:3px solid rgba(214,170,110,.6)}
 @media (pointer:coarse){ .pin-vw button{padding:8px 11px} .pin-li{padding:10px} }
+
+/* Dec 19: weekday tyags inside Today's routine */
+.rt-tyag[hidden]{display:none}
+.rt-tyag{margin-top:6px;border-top:1px dashed var(--border);padding-top:6px}
+.rt-ty-h{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--gold);padding:4px 2px 6px}
+.rt-ty .rt-hab{display:flex;flex-direction:column;gap:1px}
+.rt-ty-sub{font-size:11.5px;color:var(--text-3)}
+.rt-ty-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rt-ty-st{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px}
+.rt-ty-st.yes{background:rgba(107,191,142,.14);color:#9fd3b5}
+.rt-ty-st.no{background:rgba(224,123,123,.14);color:#F1B5B5}
+.rt-ty-st.up{background:rgba(201,168,76,.12);color:var(--gold)}
+.rt-ty-b{background:none;border:1px solid var(--border);border-radius:8px;padding:4px 9px;font-family:var(--fb);font-size:12px;color:var(--text-2);cursor:pointer}
+.rt-ty-b.brk:hover{border-color:rgba(224,123,123,.55);color:#F1B5B5}
+.rt-ty-b:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+@media (pointer:coarse){ .rt-ty-b{padding:8px 11px} }

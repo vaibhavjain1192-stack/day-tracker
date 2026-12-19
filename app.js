@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261218';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261219';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -4094,6 +4094,44 @@ function quickTyag(name){
   var s=document.getElementById('ty-new-name'); tyAdding=true; renderTyag();
   var n=document.getElementById('ty-new-name'); if(n){ n.value=name; document.getElementById('ty-new-dur').focus(); }
 }
+/* Today's routine: tyags set for particular weekdays that apply on the chosen day (every-day tyags are left out).
+   A day counts as kept unless it was marked broken; "Broke it" records that day as the break (Undo clears it). */
+function rtTyagFor(d){
+  return (tyagList||[]).filter(function(t){
+    if(!(t.days||[]).length||!t.startDate||t.startDate>d) return false;
+    if(t.unit!=='lifelong'&&t.endDate&&t.endDate<d) return false;
+    if(t.brokenOn&&t.brokenOn<d) return false;
+    return tyIsDay(t,d);
+  });
+}
+function renderRoutineTyag(){
+  var box=document.getElementById('rt-tyag'); if(!box) return;
+  var d=selDate||isoToday(), today=isoToday(), list=rtTyagFor(d);
+  if(!list.length){ box.innerHTML=''; box.hidden=true; return; }
+  box.hidden=false;
+  box.innerHTML='<div class="rt-ty-h">\ud83d\ude4f '+(d===today?'Tyag today':'Tyag on '+escH(fmtDayLabel(d)))+'</div>'+list.map(function(t){
+    var n=tyCount(t,t.startDate,d), tot=t.unit==='lifelong'?0:tyCount(t,t.startDate,t.endDate);
+    var broke=t.brokenOn===d, future=d>today;
+    var sub=escH(tyDaysLabel(t))+' \u00b7 tyag day '+n+(tot?' of '+tot:'');
+    var act=broke?'<span class="rt-ty-st no">Broke it</span><button type="button" class="rt-ty-b" onclick="rtTyagUndo(\''+t.sheetId+'\')">Undo</button>'
+      :future?'<span class="rt-ty-st up">Coming up</span>'
+      :'<span class="rt-ty-st yes">\u2713 Kept</span><button type="button" class="rt-ty-b brk" onclick="rtTyagBreak(\''+t.sheetId+'\')" aria-label="I broke '+escH(t.tyag)+' on this day">Broke it</button>';
+    return '<div class="rt-row rt-ty'+(broke?' missed':'')+'"><span class="rt-grip" aria-hidden="true"></span><div class="rt-time">\ud83d\ude4f</div>'+
+      '<div class="rt-hab"><b>'+escH(t.tyag)+'</b><span class="rt-ty-sub">'+sub+'</span></div><div class="rt-acts rt-ty-acts">'+act+'</div></div>';
+  }).join('');
+}
+async function rtTyagBreak(id){
+  var t=tyagList.find(function(x){ return x.sheetId===id; }); if(!t) return;
+  var d=selDate||isoToday();
+  if(!confirm('Mark "'+t.tyag+'" as broken on '+fmtDayLabel(d)+'?')) return;
+  var ok=await tySave(t,{brokenOn:d},{brokenOn:''});
+  if(ok){ var kd=tyCount(t,t.startDate,d)-1; showToast('Noted. Kept for '+kd+' tyag day'+(kd!==1?'s':'')+' before it broke.',''); }
+}
+async function rtTyagUndo(id){
+  var t=tyagList.find(function(x){ return x.sheetId===id; }); if(!t) return;
+  var ok=await tySave(t,{brokenOn:''},{brokenOn:t.brokenOn});
+  if(ok) showToast('Undone \u2713','success');
+}
 async function startTyagToday(id){
   var t=tyagList.find(function(x){ return x.sheetId===id; }); if(!t) return;
   var s=isoToday();
@@ -4230,6 +4268,7 @@ function tyRowHTML(t){
       '<div class="ty-acts">'+acts+'</div></div>'+extra+'</li>';
 }
 function renderTyag(){
+  try{ renderRoutineTyag(); }catch(e){}
   var box=document.getElementById('ty-body'); if(!box) return;
   var badge=document.getElementById('badge-tyag');
   if(tyUnsupported){ box.innerHTML='<div class="fd-note">Tyag needs the updated <b>Code.gs</b>. Deploy it (Manage deployments \u2192 New version), then reload.</div>'; return; }
@@ -8141,6 +8180,7 @@ function renderRoutineSelector(){
 
 function renderRoutine(){
   if(!selDate) selDate=isoToday();
+  try{ renderRoutineTyag(); }catch(e){}
   if(!activeRoutine) activeRoutine=routineForDate(selDate);
   renderCalendar(); renderRoutineSelector(); renderMasterPicker();
   var box=document.getElementById('rt-items'); if(!box) return;
@@ -8334,6 +8374,7 @@ function pickReason(habitId,sel){
 
 /* Redraw only the habit rows, leaving scroll position alone */
 function renderRoutineRows(){
+  try{ renderRoutineTyag(); }catch(e){}
   var box=document.getElementById('rt-items'); if(!box) return;
   var items=itemsFor(activeRoutine);
   if(!items.length){ renderRoutine(); return; }
