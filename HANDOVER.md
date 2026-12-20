@@ -585,3 +585,8 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 - Secrets in that repo: CLASPRC_JSON (from `npx @google/clasp@2.4.2 login`, all permissions ticked), SCRIPT_ID, DEPLOYMENT_ID. Auth error later → log in again and update CLASPRC_JSON.
 - Deploy order when both change: push Code.gs to day-tracker-script, wait for deploy-status.json = success, then push page files here.
 - First automated deploy: 2026-12-19, Apps Script version 82; live code matched the repo.
+
+## Dec 20 — My thoughts tabs (v20261220)
+- My thoughts shows one group at a time via tabs (🧠 Thoughts · n | 🙋 Behaviour · n | Untagged · n only when some are untagged); tab remembered in localStorage pin_tab; ←/→ keys move between tabs. Works in Cards and List view.
+- + Add puts the new thought in the current tab; saving a thought switches to its group's tab. Drag and ↑/↓ reorder stay within the tab (move between groups with ✎ Edit).
+- With three tabs on a narrow phone the tab emoji are hidden so the names fit.

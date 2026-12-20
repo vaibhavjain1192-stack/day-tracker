@@ -2228,3 +2228,19 @@ body.pin-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .rt-ty-b.brk:hover{border-color:rgba(224,123,123,.55);color:#F1B5B5}
 .rt-ty-b:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 @media (pointer:coarse){ .rt-ty-b{padding:8px 11px} }
+
+/* Dec 20: My thoughts tabs */
+.pin-tabs{display:flex;gap:6px;margin:2px 0 10px;border-bottom:1px solid var(--border);padding-bottom:8px;flex-wrap:wrap}
+.pin-tab{flex:1 1 0;min-width:0;background:none;border:1px solid var(--border);border-radius:999px;padding:7px 10px;font-family:var(--fb);font-size:13px;font-weight:600;color:var(--text-3);cursor:pointer;white-space:nowrap}
+.pin-tc{display:inline-block;min-width:18px;margin-left:3px;padding:0 6px;border-radius:999px;background:rgba(255,255,255,.06);font-size:11px;font-weight:600}
+.pin-tab-t[aria-selected="true"]{border-color:rgba(127,179,213,.7);background:rgba(127,179,213,.14);color:#9fc4e6}
+.pin-tab-b[aria-selected="true"]{border-color:rgba(214,170,110,.7);background:rgba(214,170,110,.14);color:#e6c79f}
+.pin-tab-none[aria-selected="true"]{border-color:var(--gold);background:rgba(201,168,76,.12);color:var(--gold)}
+.pin-tab:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.pin-grp .pin-gs{margin-top:0}
+@media (pointer:coarse){ .pin-tab{padding:10px 10px} }
+.pin-tab{display:flex;align-items:center;justify-content:center;gap:5px;padding:7px 8px}
+.pin-tl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pin-tc{flex:none;margin-left:0}
+@media (max-width:400px){ .pin-tabs{gap:4px} .pin-tab{font-size:12.5px;padding:8px 5px;gap:4px} .pin-tc{min-width:16px;padding:0 5px} }
+@media (max-width:440px){ .pin-tabs-3 .pin-te{display:none} }

@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261219';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261220';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -5778,6 +5778,11 @@ async function loadSettingsDirect(){
 /* Editing happens one thought at a time: ✎ Edit on a card (pinOne = its index) or + Add (pinOne = -1).
    pinDraft holds that single thought, so the post / example helpers below work on index 0. */
 var pinOne=null;
+/* Tabs: one group at a time. 't' Thoughts control, 'b' Behaviour control, '' Not tagged (only when some are). */
+function pinTabs(v){ var t=['t','b']; if(v.some(function(x){ return !x.c; })) t.push(''); return t; }
+function pinTab(v){ var s; try{ s=localStorage.getItem('pin_tab'); }catch(e){} var t=pinTabs(v); return t.indexOf(s==null?'t':s)>-1?(s==null?'t':s):'t'; }
+function pinSetTab(c,focus){ try{ localStorage.setItem('pin_tab',c); }catch(e){} if(pinOne!==null&&pinOne>=0){ if(!pinConfirmLeave()) return; pinOne=null; pinDraft=null; pinEditing=false; } renderPins(); if(focus){ var b=document.querySelector('#pin-box .pin-tab[aria-selected="true"]'); if(b) b.focus(); } }
+function pinTabKey(e){ if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight') return; var v=pinGet(), t=pinTabs(v), i=t.indexOf(pinTab(v)); e.preventDefault(); pinSetTab(t[(i+(e.key==='ArrowRight'?1:t.length-1))%t.length],true); }
 /* View: 'cards' (full cards, edit + drag) or 'list' (compact lines, both groups on one screen; tap = Details) */
 function pinViewMode(){ try{ return localStorage.getItem('pin_view')==='list'?'list':'cards'; }catch(e){ return 'cards'; } }
 function pinSetView(m){ try{ localStorage.setItem('pin_view',m); }catch(e){} if(pinOne!==null&&!pinConfirmLeave()) return; pinOne=null; pinDraft=null; pinEditing=false; renderPins(); var b=document.querySelector('#pin-box .pin-vw button[aria-pressed="true"]'); if(b) b.focus(); }
@@ -5796,7 +5801,7 @@ function pinOpenOne(i){
   if(pinOne!==null&&!pinConfirmLeave()) return;
   var v=pinGet();
   pinSnap={}; v.forEach(function(x){ x.ps.forEach(function(r){ if(r.h) pinSnap[r.id]=r; }); });
-  if(i<0){ if(v.length>=PIN_MAX){ showToast('That\u2019s the most for now ('+PIN_MAX+').','error'); return; } pinDraft=[pinBlank()]; }
+  if(i<0){ if(v.length>=PIN_MAX){ showToast('That\u2019s the most for now ('+PIN_MAX+').','error'); return; } pinDraft=[pinBlank(pinTab(v))]; }
   else{ var x=v[i]; if(!x) return; pinDraft=[{t:x.t,ex:x.ex,dt:x.dt,c:x.c,exOpen:!!x.ex,ps:x.ps.map(function(r){ return r.id; })}]; }
   pinOne=i; pinEditing=true; pinAuto=false; renderPins(); pinFocusOne();
 }
@@ -5818,6 +5823,7 @@ async function pinSaveOne(){
   var x={t:t,ex:String(d.ex||'').trim(),dt:d.dt||'',c:pinCat(d.c),ps:d.ps.filter(function(p){ if(!p||seen[p]) return false; seen[p]=1; return true; }).map(pinSnapOf)};
   var list=pinGet(), at=pinOne;
   if(at>=0&&list[at]) list[at]=x; else { list.push(x); at=list.length-1; }
+  try{ localStorage.setItem('pin_tab',x.c); }catch(e){}
   pinOne=null; pinDraft=null; pinEditing=false;
   var ok=await pinStore(list);
   if(!ok){ pinOpenOne(at<list.length?at:-1); return; }
@@ -5883,12 +5889,18 @@ function renderPins(){
   var head='<div class="pin-top"><span class="pin-lbl">\ud83d\udcad My thoughts</span><span class="pin-sp"></span>'+
     (v.length?'<span class="pin-vw" role="group" aria-label="View"><button type="button" aria-pressed="'+(mode==='cards')+'" onclick="pinSetView(\'cards\')">\u25a6 Cards</button><button type="button" aria-pressed="'+(mode==='list')+'" onclick="pinSetView(\'list\')">\u2630 List</button></span>':'')+
     (pinOne===-1?'':'<button type="button" class="mt-editbtn pin-addt" onclick="pinOpenOne(-1)" aria-label="Add a thought">+ Add</button>')+'</div>';
+  var tab=pinTab(v), TABN={t:'<span class="pin-te">\ud83e\udde0 </span>Thoughts',b:'<span class="pin-te">\ud83d\ude4b </span>Behaviour','':'<span class="pin-te">\u2754 </span>Untagged'};
+  if(v.length) head+='<div class="pin-tabs'+(pinTabs(v).length>2?' pin-tabs-3':'')+'" role="tablist" aria-label="Groups" onkeydown="pinTabKey(event)">'+pinTabs(v).map(function(c){
+      var n=v.filter(function(x){ return x.c===c; }).length, on=c===tab;
+      return '<button type="button" role="tab" class="pin-tab pin-tab-'+(c||'none')+'" aria-selected="'+on+'" tabindex="'+(on?0:-1)+'" onclick="pinSetTab(\''+c+'\')"><span class="pin-tl">'+TABN[c]+'</span><span class="pin-tc">'+n+'</span></button>';
+    }).join('')+'</div>';
+  var inTab=function(k){ return k[0]===tab; };
   if(mode==='list'&&v.length&&pinOne===null){
     var ln=pinNums(v);
-    box.innerHTML=head+'<div class="pin-lst">'+PIN_CATS.concat([['','Not tagged yet','']]).map(function(k){
+    box.innerHTML=head+'<div class="pin-lst" role="tabpanel">'+PIN_CATS.concat([['','Not tagged yet','']]).filter(inTab).map(function(k){
       var idx=[]; v.forEach(function(x,i){ if(x.c===k[0]) idx.push(i); });
-      if(!idx.length) return '';
-      return '<section class="pin-lg pin-grp-'+(k[0]||'none')+'"><h3 class="pin-gh"><span>'+k[1]+'</span><span class="pin-gc">'+idx.length+'</span></h3>'+
+      if(!idx.length) return '<div class="fd-note pin-empty">Nothing here yet. Tap + Add to write one.</div>';
+      return '<section class="pin-lg pin-grp-'+(k[0]||'none')+'">'+
         '<ol class="pin-ll">'+idx.map(function(i){ var x=v[i];
           return '<li><button type="button" class="pin-li" onclick="pinDetOpen('+i+',this)"><span class="pin-ln">'+ln[i]+'</span><span class="pin-lt">'+escH(x.t)+'</span>'+
             ((x.ps.length||x.ex||x.dt)?'<span class="pin-lm" aria-hidden="true">'+(x.ps.length?'\ud83d\udccc':'')+(x.ex?'\ud83d\udcdd':'')+(x.dt?'\u2139\ufe0f':'')+'</span>':'')+'</button></li>'; }).join('')+'</ol></section>';
@@ -5910,13 +5922,12 @@ function renderPins(){
         '<button type="button" class="pin-detb pin-edb" onclick="pinOpenOne('+i+')" aria-label="Edit: '+escH(x.t.slice(0,60))+'">\u270e Edit</button></div>'+
       '</div></li>';
   };
-  var groups=PIN_CATS.concat([['','Not tagged yet','Tap \u270e Edit on a thought to pick its group']]).map(function(k){
+  var groups=PIN_CATS.concat([['','Not tagged yet','Tap \u270e Edit on a thought to pick its group']]).filter(inTab).map(function(k){
     var idx=[]; v.forEach(function(x,i){ if(x.c===k[0]) idx.push(i); });
-    if(!idx.length&&k[0]==='') return '';
-    return '<section class="pin-grp pin-grp-'+(k[0]||'none')+'" data-c="'+k[0]+'"><h3 class="pin-gh"><span>'+k[1]+'</span><span class="pin-gc">'+idx.length+'</span></h3>'+
+    return '<section class="pin-grp pin-grp-'+(k[0]||'none')+'" data-c="'+k[0]+'" role="tabpanel">'+
       '<p class="pin-gs">'+k[2]+'</p>'+
       '<ol class="pin-cards">'+idx.map(function(i){ return card(v[i],i); }).join('')+'</ol>'+
-      (idx.length?'':'<div class="fd-note pin-empty">Nothing here yet. Drag a thought here, or use \u270e Edit to pick this group.</div>')+'</section>';
+      (idx.length?'':'<div class="fd-note pin-empty">Nothing here yet. Tap + Add, or move a thought here with its \u270e Edit.</div>')+'</section>';
   }).join('');
   box.innerHTML=head+newForm+(v.length?groups:'')+(pinOne===-1&&!v.length?'<div class="fd-hint">These stay here every day until you change them.</div>':'');
 }
@@ -5988,11 +5999,11 @@ function pinDragKey(e){
   var same=v.map(function(y,j){ return y.c===x.c?j:-1; }).filter(function(j){ return j>-1; }), pos=same.indexOf(i);
   if(e.key==='ArrowUp'){
     if(pos>0) return pinMoveTo(i,x.c,same[pos-1],null);
-    var gi=order.indexOf(x.c); if(gi>0){ var pc=order[gi-1], ps=v.map(function(y,j){ return y.c===pc?j:-1; }).filter(function(j){ return j>-1; });
+    var gi=-1; if(gi>0){ var pc=order[gi-1], ps=v.map(function(y,j){ return y.c===pc?j:-1; }).filter(function(j){ return j>-1; });
       return pinMoveTo(i,pc,null,ps.length?ps[ps.length-1]:null); }
   } else {
     if(pos<same.length-1) return pinMoveTo(i,x.c,null,same[pos+1]);
-    var gj=order.indexOf(x.c); if(gj<order.length-1&&order[gj+1]!==''){ var nc=order[gj+1], ns=v.map(function(y,j){ return y.c===nc?j:-1; }).filter(function(j){ return j>-1; });
+    var gj=order.length; if(gj<order.length-1&&order[gj+1]!==''){ var nc=order[gj+1], ns=v.map(function(y,j){ return y.c===nc?j:-1; }).filter(function(j){ return j>-1; });
       return pinMoveTo(i,nc,ns.length?ns[0]:null,null); }
   }
 }
