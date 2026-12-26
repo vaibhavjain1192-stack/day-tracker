@@ -603,3 +603,9 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 ## Dec 28 — Themes text moved to the sheet (v20261228)
 - "My 5 themes" text now lives in Settings → myThemes ({m, t:[{e,t,s,b[]}]}, **bold** allowed in bullets). index.html holds only an empty, hidden #thm-box; renderThemes() fills it. The card stays hidden if the key is missing.
 - Rule: no personal text in the public repo. Personal content goes in the sheet.
+
+## Dec 29 — Monthly tracker for annual goals (v20261229)
+- Each goal keeps g.mm = {"YYYY-MM":{s:'y'|'p'|'n', n:note}} inside the same Settings → annualGoals JSON. Months run from the goal's start to end month (max 24).
+- Goal cards show a month strip (J F M…): green = on track, gold = partly, red = missed, dot = has a note, gold outline = this month. Tap a month to mark it and add a note.
+- New "By month" view (toggle at top, remembered in localStorage ag_view): pick a month with ‹ ›, mark every goal and add notes in one place, with a count summary.
+- Editing a goal keeps its monthly data. Marking a month moves a "Not started" goal to "In progress".
