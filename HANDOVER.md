@@ -590,3 +590,6 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 - My thoughts shows one group at a time via tabs (🧠 Thoughts · n | 🙋 Behaviour · n | Untagged · n only when some are untagged); tab remembered in localStorage pin_tab; ←/→ keys move between tabs. Works in Cards and List view.
 - + Add puts the new thought in the current tab; saving a thought switches to its group's tab. Drag and ↑/↓ reorder stay within the tab (move between groups with ✎ Edit).
 - With three tabs on a narrow phone the tab emoji are hidden so the names fit.
+
+## Dec 26 — My 5 themes card (v20261226)
+- New static card #thm-box on the Morning page, above My thoughts: motto line plus 5 collapsible themes (<details>, all closed by default). The themes come from a summary of all sheet data (anger/pausing, ego and respect, trusting God, present and gratitude, steady discipline). To change the text, edit index.html directly. Styles are under ".thm" in styles.css.

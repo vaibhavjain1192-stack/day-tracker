@@ -2244,3 +2244,23 @@ body.pin-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .pin-tc{flex:none;margin-left:0}
 @media (max-width:400px){ .pin-tabs{gap:4px} .pin-tab{font-size:12.5px;padding:8px 5px;gap:4px} .pin-tc{min-width:16px;padding:0 5px} }
 @media (max-width:440px){ .pin-tabs-3 .pin-te{display:none} }
+
+/* My 5 themes (home) */
+.thm{background:linear-gradient(180deg,rgba(201,168,76,.07),transparent 70%),var(--card);border:1px solid rgba(201,168,76,.35);border-radius:var(--rlg);padding:.85rem 1rem .6rem;margin-bottom:1rem}
+.thm-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.thm-lbl{margin:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+.thm-hint{font-size:11px;color:var(--text-3)}
+.thm-motto{font-size:13px;color:var(--text-2);margin:6px 0 8px;line-height:1.5}
+.thm-i{border-top:1px solid var(--border)}
+.thm-i summary{list-style:none;display:flex;align-items:center;gap:10px;padding:10px 2px;cursor:pointer;min-height:44px}
+.thm-i summary::-webkit-details-marker{display:none}
+.thm-i summary::after{content:"\25BE";margin-left:auto;color:var(--text-3);transition:transform .2s}
+.thm-i[open] summary::after{transform:rotate(180deg)}
+.thm-i summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:6px}
+.thm-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--gold-dim);color:var(--gold);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.thm-e{flex:none;font-size:18px}
+.thm-t{min-width:0;font-size:14.5px;color:var(--text-1);line-height:1.35}
+.thm-t small{display:block;font-size:12px;color:var(--gold);margin-top:2px}
+.thm-i ul{margin:0 0 10px;padding:0 4px 0 34px;font-size:13.5px;color:var(--text-2);line-height:1.55}
+.thm-i li{margin:4px 0}
+.thm-i li b{color:var(--text-1);font-weight:600}

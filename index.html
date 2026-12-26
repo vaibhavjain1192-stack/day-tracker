@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261220">
+<link rel="stylesheet" href="styles.css?v=20261226">
 </head>
 <body>
 <div class="toast" id="toast"></div>
@@ -42,6 +42,11 @@
   <div class="key-warn" id="key-warn" hidden role="status">&#9888;&#65039; <span>Your data isn't protected yet: anyone with this page's address can read it.</span><button type="button" class="btn gold" onclick="openSettings()">Set up a key</button><button type="button" class="btn" onclick="dismissKeyWarning()">Later</button></div>
   <div class="mantra"><div class="mantra-q" id="mantra-text">"..."</div><div class="mantra-src" id="mantra-source"></div></div>
   <div class="sleep-row" id="sleep-row" hidden></div>
+  <section class="thm" id="thm-box" aria-labelledby="thm-title">
+    <div class="thm-top"><h2 class="thm-lbl" id="thm-title">🎯 My 5 themes</h2><span class="thm-hint">Tap one for details</span></div>
+    <div class="thm-motto">Pause → Stay humble → Trust God → Be here now → Keep showing up</div>
+    <details class="thm-i"><summary><span class="thm-n">1</span><span class="thm-e" aria-hidden="true">😌</span><span class="thm-t">Staying calm instead of reacting in anger<small>Pause before I react</small></span></summary><ul><li>My most repeated theme. It shows up in my thought fixes, morning intentions, many posts and my “Before you react” principles.</li><li><b>Triggers that repeat:</b> someone doesn’t reply, talks rudely, delays my work, or cuts in front of me.</li><li><b>What works:</b> pause and take a long breath. Step away for a few minutes. Keep my tone normal, even when I am angry.</li><li>Never quit, fight or decide anything big in the heat of the moment. Sleep on it.</li><li>I don’t need to win every fight. Harsh words bring guilt later.</li></ul></details><details class="thm-i"><summary><span class="thm-n">2</span><span class="thm-e" aria-hidden="true">🙏</span><span class="thm-t">Ego, respect and how others see me<small>Stay humble</small></span></summary><ul><li>Under the anger there is often a feeling of being disrespected or ignored.</li><li>I compare myself with peers and friends, and worry what people think after a weak meeting or email.</li><li>Sometimes I talk sternly only to prove I am not scared.</li><li><b>Ask:</b> “Is this disagreement, or is my ego hurt?” Five seconds is enough.</li><li>Stay humble. Don’t take things personally. Same respect for everyone. Others are busy with their own struggles.</li></ul></details><details class="thm-i"><summary><span class="thm-n">3</span><span class="thm-e" aria-hidden="true">🕉️</span><span class="thm-t">Trusting God and His timing<small>Trust God</small></span></summary><ul><li>Yellow Tilak: give my day and my effort to God, and let Him guide me.</li><li>I am not the doer. I do my part and leave the result to Him.</li><li>When God doesn’t give me something, accept it and move on. Something better is coming.</li><li>Stay in the game long enough. Patience is strength.</li><li>My gratitude log proves it: the job after a break, being saved from the wrong offers, the bus instead of the late train.</li></ul></details><details class="thm-i"><summary><span class="thm-n">4</span><span class="thm-e" aria-hidden="true">🌅</span><span class="thm-t">Living in the present with gratitude<small>Be here now</small></span></summary><ul><li>Don’t ruin today worrying about tomorrow. Most of my fears never came true.</li><li>Count my blessings first: family, Isha, health, my job, my home.</li><li>Life is short. These are already the good old days.</li><li>Don’t let one bad hour decide the whole day. Reset quickly.</li><li>It’s okay to rest and sit idle. Leave office thoughts at the office.</li></ul></details><details class="thm-i"><summary><span class="thm-n">5</span><span class="thm-e" aria-hidden="true">🔁</span><span class="thm-t">Steady discipline in work and daily life<small>Keep showing up</small></span></summary><ul><li><b>At work:</b> overprepare, just start, do one thing at a time and finish it.</li><li>Keep plans quiet until they are done. Get promises in writing. No shortcuts ever.</li><li><b>Daily routine:</b> prayers and chalisa, morning water, 10,000 steps, sleeping on time.</li><li>Keep my tyags and my reading list going.</li><li>Small disciplines, repeated every day, lead to big results.</li></ul></details>
+  </section>
   <section class="pin" id="pin-box" aria-label="My thoughts"></section>
 
   <section class="mr" id="mr-box" aria-labelledby="mr-title">
@@ -538,12 +543,12 @@
   <div class="set-panel"><div class="set-head"><h2 id="set-title">Settings</h2><button type="button" class="set-x" onclick="closeSettings()" aria-label="Close">&times;</button></div>
   <div id="set-body"></div></div>
 </div>
-<script src="app.js?v=20261220"></script>
+<script src="app.js?v=20261226"></script>
 <script>
 /* If GitHub served an older app.js than this page expects (one file went live before the other,
    or the browser cached it), fetch fresh copies and reload once. */
 (function(){
-  var want='20261220';
+  var want='20261226';
   if(window.APP_VER===want) { try{ sessionStorage.removeItem('ver_retry'); }catch(e){} return; }
   try{ if(sessionStorage.getItem('ver_retry')===want) return; sessionStorage.setItem('ver_retry',want); }catch(e){ return; }
   Promise.all(['app.js?v='+want,'styles.css?v='+want,'app.js','index.html'].map(function(u){ return fetch(u,{cache:'reload'}).catch(function(){}); }))
