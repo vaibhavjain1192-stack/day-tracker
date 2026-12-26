@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261226';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261227';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -143,7 +143,7 @@ function switchTab(tab){
   document.querySelectorAll('.tab').forEach(function(b){b.classList.remove('on');});
   document.getElementById('pg-'+tab).classList.add('on');
   var tb=document.querySelector('.tab[onclick="switchTab(\''+tab+'\')"]'); if(tb) tb.classList.add('on');
-  if(tab==='personal'){ renderMyThoughts(); renderMasterList(); }
+  if(tab==='personal'){ renderMyThoughts(); renderAGoals(); renderMasterList(); }
   if(tab==='routine') renderMonthlyGoals();
   if(tab==='improve'){ renderImprove(); renderTodayHabits(); }
   if(tab==='routine'){_calNeedsScroll=true;renderMaster();renderRoutine();}
@@ -5769,7 +5769,8 @@ function pinPost(id){ if(!id) return null; return (posts||[]).find(function(x){ 
 function replaceSettingsFromSheet(o){
   if(!o||typeof o!=='object') return; appSettings=o; stLoaded=true;
   if(o.pinThoughts!=null){ try{ localStorage.setItem('pin_thoughts',o.pinThoughts); }catch(e){} }
-  renderPins(); pinRefreshPosts();
+  if(o.annualGoals!=null){ try{ localStorage.setItem('ag_goals',o.annualGoals); }catch(e){} }
+  renderPins(); pinRefreshPosts(); renderAGoals();
 }
 async function loadSettingsDirect(){
   var r=await sheetFetch(WORKER_URL+'?action=getSettings',null,20000);
@@ -7719,7 +7720,7 @@ async function importGuide(){
    Open/closed state is a display preference, so it lives in
    localStorage — no dashboard data is stored there.
 ──────────────────────────────────────────────────────── */
-var SEC_KEYS=['links','sitlib','goals','mlist','tyag','master','routine','htrend','food','sleepw','weekly','library','rtstats','habitperf','checklist','pillars','anchors'];
+var SEC_KEYS=['links','sitlib','goals','agoals','mlist','tyag','master','routine','htrend','food','sleepw','weekly','library','rtstats','habitperf','checklist','pillars','anchors'];
 
 function secOpen(key){
   var v=localStorage.getItem('sec_'+key);
@@ -8866,3 +8867,122 @@ function updateAllBadges(){
   after('replaceGuideFromSheet',function(){ renderSitMatch(); });
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ var m=document.getElementById('set-modal'); if(m&&!m.hidden) closeSettings(); } });
 })();
+
+
+/* ═══════════════════════════════════════════════════
+   ANNUAL GOALS (Thoughts page). Saved as JSON in Settings → annualGoals:
+   [{id,n:name,cat,tgt:target,sd,ed:YYYY-MM-DD,st:status,pg:0-100,nt:notes}]
+   S.no = position in the list. No personal data in this file: goals live
+   only in the sheet.
+   ═══════════════════════════════════════════════════ */
+var AG_STATUS=[['ns','Not started','#8A8794'],['ip','In progress','#5B9BD5'],['dn','Done','#6BBF8E'],['pt','Partly done','#C9A84C'],['ms','Missed','#D9735B'],['dr','Dropped','#5C5A64']];
+var AG_CATS=['Books','Hobbies','Discipline','Health','Finance','Travel','Study','Personal','Spiritual'];
+var agEdit=null, agDraft=null, agFilter='all';
+function agSeed(){ return []; }
+function agGet(){
+  var raw=appSettings.annualGoals;
+  if(raw==null){ if(!stLoaded){ try{ raw=localStorage.getItem('ag_goals'); }catch(e){} } }
+  if(raw==null) return stLoaded?agSeed():null;
+  try{ var v=JSON.parse(raw); return Array.isArray(v)?v.filter(function(x){ return x&&x.n; }):[]; }catch(e){ return []; }
+}
+async function agStore(list){
+  var old=appSettings.annualGoals, val=JSON.stringify(list);
+  if(val.length>45000){ showToast('Too much text to save. Shorten some notes.','error'); return false; }
+  appSettings.annualGoals=val; try{ localStorage.setItem('ag_goals',val); }catch(e){}
+  renderAGoals();
+  var ok=await postToSheet({sheet:'Settings',name:'annualGoals',value:val});
+  if(!ok){ appSettings.annualGoals=old; try{ if(old==null) localStorage.removeItem('ag_goals'); else localStorage.setItem('ag_goals',old); }catch(e){}
+    renderAGoals(); showToast(LAST_SHEET_ERROR||'Couldn\u2019t save. Try again.','error'); }
+  return ok;
+}
+function agSt(k){ return AG_STATUS.filter(function(s){ return s[0]===k; })[0]||AG_STATUS[0]; }
+function agCats(v){ var c=AG_CATS.slice(); (v||[]).forEach(function(g){ if(g.cat&&c.indexOf(g.cat)===-1) c.push(g.cat); }); return c; }
+function agTimeGone(g){
+  var s=Date.parse(g.sd), e=Date.parse(g.ed), n=Date.now(); if(!(s&&e)||e<=s) return null;
+  return Math.max(0,Math.min(100,Math.round((n-s)/(e-s)*100)));
+}
+function agFmt(d){ if(!d) return ''; var p=d.split('-'); if(p.length<3) return d; var M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return (+p[2])+' '+M[+p[1]-1]+' '+p[0].slice(2); }
+function renderAGoals(){
+  var box=document.getElementById('ag-body'); if(!box) return;
+  var badge=document.getElementById('badge-agoals');
+  var v=agGet();
+  if(v==null){ box.innerHTML='<div class="fd-note">Loading\u2026</div>'; return; }
+  var live=v.filter(function(g){ return g.st!=='dr'; });
+  var done=v.filter(function(g){ return g.st==='dn'; }).length;
+  var avg=live.length?Math.round(live.reduce(function(a,g){ return a+(+g.pg||0); },0)/live.length):0;
+  if(badge) badge.textContent=v.length?(done+'/'+v.length+' done \u00b7 '+avg+'%'):'';
+  var cats=[]; v.forEach(function(g){ if(g.cat&&cats.indexOf(g.cat)===-1) cats.push(g.cat); });
+  if(agFilter!=='all'&&cats.indexOf(agFilter)===-1) agFilter='all';
+  var head='<div class="ag-sum"><div class="ag-sum-n"><b>'+avg+'%</b><span>overall</span></div><div class="ag-sum-n"><b>'+done+'/'+v.length+'</b><span>done</span></div>'+
+    '<button type="button" class="btn gold ag-add" onclick="agOpen(-1)">+ Add goal</button></div>';
+  var chips=cats.length>1?'<div class="ag-chips" role="group" aria-label="Filter by category">'+['all'].concat(cats).map(function(c){
+      return '<button type="button" class="ag-chip'+(agFilter===c?' on':'')+'" aria-pressed="'+(agFilter===c)+'" onclick="agFilter=\''+escH(c).replace(/'/g,"\\'")+'\';renderAGoals()">'+(c==='all'?'All':escH(c))+'</button>'; }).join('')+'</div>':'';
+  var form=(agEdit===-1)?agFormHTML(v):'';
+  var rows=v.map(function(g,i){
+    if(agFilter!=='all'&&g.cat!==agFilter) return '';
+    if(agEdit===i) return agFormHTML(v);
+    var st=agSt(g.st), pg=Math.max(0,Math.min(100,+g.pg||0)), tg=agTimeGone(g);
+    var dates=(g.sd||g.ed)?'<span>\uD83D\uDCC5 '+agFmt(g.sd)+(g.ed?' \u2013 '+agFmt(g.ed):'')+'</span>':'';
+    return '<li class="ag-card'+(g.st==='dr'?' ag-dropped':'')+'" style="--sc:'+st[2]+'">'+
+      '<div class="ag-row1"><span class="ag-no">'+(i+1)+'</span><div class="ag-main"><div class="ag-name">'+escH(g.n)+'</div>'+
+        '<div class="ag-meta">'+(g.cat?'<span class="ag-cat">'+escH(g.cat)+'</span>':'')+'<span class="ag-st">'+st[1]+'</span></div></div></div>'+
+      ((g.tgt||dates)?'<div class="ag-info">'+(g.tgt?'<span>\uD83C\uDFAF '+escH(g.tgt)+'</span>':'')+dates+'</div>':'')+
+      '<div class="ag-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pg+'"><i style="width:'+pg+'%"></i>'+(tg!=null&&g.st!=='dn'&&g.st!=='dr'?'<b class="ag-tick" style="left:'+tg+'%" title="Time gone: '+tg+'%"></b>':'')+'</div>'+
+      '<div class="ag-bar-l"><span>'+pg+'% done</span>'+(tg!=null&&g.st!=='dn'&&g.st!=='dr'?'<span>'+tg+'% of time gone</span>':'')+'</div>'+
+      (g.nt?'<div class="ag-note">'+escH(g.nt).replace(/\n/g,'<br>')+'</div>':'')+
+      '<div class="ag-acts"><button type="button" class="btn ag-pb" onclick="agBump('+i+',-10)" aria-label="Progress minus 10">\u221210%</button><button type="button" class="btn ag-pb" onclick="agBump('+i+',10)" aria-label="Progress plus 10">+10%</button>'+
+        '<span class="ag-sp"></span><button type="button" class="btn" onclick="agOpen('+i+')">\u270e Edit</button><button type="button" class="btn ag-del" onclick="agDelete('+i+')" aria-label="Delete goal">\uD83D\uDDD1</button></div></li>';
+  }).join('');
+  var empty=!v.length?'<div class="fd-note">No goals yet. Tap <b>+ Add goal</b> to start.</div>':'';
+  box.innerHTML=head+chips+form+(rows.replace(/\s/g,'')?'<ol class="ag-list">'+rows+'</ol>':'')+empty+
+    (v.length?'<div class="ag-legend">The thin line on each bar shows how much of the goal\u2019s time has passed. If your progress is to the left of it, you\u2019re behind.</div>':'');
+}
+function agFormHTML(v){
+  var g=agDraft||{}, cats=agCats(v), isNew=agEdit===-1, pg=+g.pg||0;
+  var catOpts=cats.map(function(c){ return '<option'+(g.cat===c?' selected':'')+'>'+escH(c)+'</option>'; }).join('');
+  return '<div class="ag-form" id="ag-form">'+
+    '<div class="ag-ft">'+(isNew?'New goal':'Edit goal '+(agEdit+1))+'</div>'+
+    '<label class="sfl" for="ag-n">Goal</label><input class="sin" id="ag-n" maxlength="200" value="'+escH(g.n||'')+'" placeholder="e.g. Read 12 books">'+
+    '<label class="sfl" for="ag-cat">Category</label><select class="sin" id="ag-cat" onchange="agCatPick(this)">'+(g.cat?'':'<option value="" selected disabled>Choose\u2026</option>')+catOpts+'<option value="__new">+ New category\u2026</option></select>'+
+    '<input class="sin" id="ag-cat-new" maxlength="40" placeholder="New category name" hidden>'+
+    '<label class="sfl" for="ag-tgt">Target</label><input class="sin" id="ag-tgt" maxlength="200" value="'+escH(g.tgt||'')+'" placeholder="e.g. 12 books, 75% of days, 5 km">'+
+    '<div class="ag-2"><div><label class="sfl" for="ag-sd">Start date</label><input class="sin" type="date" id="ag-sd" value="'+escH(g.sd||'')+'"></div>'+
+      '<div><label class="sfl" for="ag-ed">End date</label><input class="sin" type="date" id="ag-ed" value="'+escH(g.ed||'')+'"></div></div>'+
+    '<label class="sfl" for="ag-pg">Progress: <b id="ag-pg-v">'+pg+'%</b></label><input type="range" id="ag-pg" class="ag-range" min="0" max="100" step="5" value="'+pg+'" oninput="document.getElementById(\'ag-pg-v\').textContent=this.value+\'%\'">'+
+    '<label class="sfl" for="ag-st">Final status</label><select class="sin" id="ag-st">'+AG_STATUS.map(function(s){ return '<option value="'+s[0]+'"'+((g.st||'ns')===s[0]?' selected':'')+'>'+s[1]+'</option>'; }).join('')+'</select>'+
+    '<label class="sfl" for="ag-nt">Notes <span style="color:var(--text-3);font-weight:400">(optional)</span></label><textarea class="sin" id="ag-nt" rows="2" maxlength="1000" placeholder="Steps, conditions, how you\u2019ll measure it\u2026">'+escH(g.nt||'')+'</textarea>'+
+    '<div class="sit-foot"><button type="button" class="btn" onclick="agCancel()">Cancel</button><button type="button" class="btn gold" onclick="agSave()">Save goal</button></div></div>';
+}
+function agCatPick(sel){ var n=document.getElementById('ag-cat-new'); if(!n) return; n.hidden=sel.value!=='__new'; if(!n.hidden) n.focus(); }
+function agOpen(i){
+  var v=agGet()||[]; agEdit=i;
+  agDraft=i===-1?{n:'',cat:agFilter!=='all'?agFilter:'',tgt:'',sd:new Date().getFullYear()+'-01-01',ed:new Date().getFullYear()+'-12-31',st:'ns',pg:0,nt:''}:JSON.parse(JSON.stringify(v[i]));
+  if(i===-1){ var y=new Date(); if(y.getMonth()===11){ agDraft.sd=(y.getFullYear()+1)+'-01-01'; agDraft.ed=(y.getFullYear()+1)+'-12-31'; } }
+  renderAGoals(); var f=document.getElementById('ag-form'); if(f){ f.scrollIntoView({block:'nearest',behavior:'smooth'}); var n=document.getElementById('ag-n'); if(n) n.focus({preventScroll:true}); }
+}
+function agCancel(){ agEdit=null; agDraft=null; renderAGoals(); }
+async function agSave(){
+  function val(id){ var e=document.getElementById(id); return e?e.value.trim():''; }
+  var n=val('ag-n'); if(!n){ showToast('Add a goal name.','error'); document.getElementById('ag-n').focus(); return; }
+  var cat=val('ag-cat'); if(cat==='__new'){ cat=val('ag-cat-new'); if(!cat){ showToast('Type the new category name.','error'); document.getElementById('ag-cat-new').focus(); return; } }
+  var sd=val('ag-sd'), ed=val('ag-ed'); if(sd&&ed&&ed<sd){ showToast('End date is before the start date.','error'); return; }
+  var g={id:(agDraft&&agDraft.id)||('ag'+Date.now()),n:n,cat:cat,tgt:val('ag-tgt'),sd:sd,ed:ed,st:val('ag-st')||'ns',pg:Math.max(0,Math.min(100,parseInt(val('ag-pg'),10)||0)),nt:val('ag-nt')};
+  if(g.st==='dn'&&g.pg<100) g.pg=100;
+  var v=(agGet()||[]).slice(); if(agEdit===-1) v.push(g); else v[agEdit]=g;
+  agEdit=null; agDraft=null;
+  if(await agStore(v)) showToast('Goal saved','success');
+}
+async function agBump(i,d){
+  var v=(agGet()||[]).slice(), g=Object.assign({},v[i]); if(!g) return;
+  g.pg=Math.max(0,Math.min(100,(+g.pg||0)+d));
+  if(g.pg>0&&g.st==='ns') g.st='ip';
+  if(g.pg===100&&g.st==='ip') g.st='dn';
+  if(g.pg<100&&g.st==='dn') g.st='ip';
+  v[i]=g; await agStore(v);
+}
+async function agDelete(i){
+  var v=(agGet()||[]).slice(); if(!v[i]) return;
+  if(!confirm('Delete the goal \u201c'+v[i].n+'\u201d?')) return;
+  v.splice(i,1); if(agEdit!=null) { agEdit=null; agDraft=null; }
+  if(await agStore(v)) showToast('Goal deleted','success');
+}

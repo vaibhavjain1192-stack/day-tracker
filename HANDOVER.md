@@ -593,3 +593,9 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 
 ## Dec 26 — My 5 themes card (v20261226)
 - New static card #thm-box on the Morning page, above My thoughts: motto line plus 5 collapsible themes (<details>, all closed by default). The themes come from a summary of all sheet data (anger/pausing, ego and respect, trusting God, present and gratitude, steady discipline). To change the text, edit index.html directly. Styles are under ".thm" in styles.css.
+
+## Dec 27 — Annual goals (v20261227)
+- New collapsible section "Annual goals" on the Thoughts page (pg-personal), above Master list. Section key 'agoals'.
+- Saved as JSON in Settings → annualGoals: [{id,n,cat,tgt,sd,ed,st,pg,nt}]. st: ns/ip/dn/pt/ms/dr. S.no = list position. No Code.gs change.
+- Goals live only in the Settings sheet (no personal data in the public app.js). The FY'27 goals from the diary were written straight into the sheet.
+- Category dropdown = defaults + categories already used + "+ New category…". Cards show target, dates, a progress bar with a time-gone tick, ±10% buttons, Edit, Delete. Category filter chips.
