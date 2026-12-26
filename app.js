@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261227';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261228';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -5770,7 +5770,8 @@ function replaceSettingsFromSheet(o){
   if(!o||typeof o!=='object') return; appSettings=o; stLoaded=true;
   if(o.pinThoughts!=null){ try{ localStorage.setItem('pin_thoughts',o.pinThoughts); }catch(e){} }
   if(o.annualGoals!=null){ try{ localStorage.setItem('ag_goals',o.annualGoals); }catch(e){} }
-  renderPins(); pinRefreshPosts(); renderAGoals();
+  try{ if(o.myThemes!=null) localStorage.setItem('my_themes',o.myThemes); else localStorage.removeItem('my_themes'); }catch(e){}
+  renderPins(); pinRefreshPosts(); renderAGoals(); renderThemes();
 }
 async function loadSettingsDirect(){
   var r=await sheetFetch(WORKER_URL+'?action=getSettings',null,20000);
@@ -8986,3 +8987,22 @@ async function agDelete(i){
   v.splice(i,1); if(agEdit!=null) { agEdit=null; agDraft=null; }
   if(await agStore(v)) showToast('Goal deleted','success');
 }
+
+
+/* My 5 themes (Morning). Text lives in Settings → myThemes, never in this file:
+   {m:motto, t:[{e:emoji,t:title,s:motto,b:[bullets; **bold** allowed]}]} */
+function renderThemes(){
+  var box=document.getElementById('thm-box'); if(!box) return;
+  var raw=appSettings.myThemes; if(raw==null&&!stLoaded){ try{ raw=localStorage.getItem('my_themes'); }catch(e){} }
+  var d=null; try{ d=raw?JSON.parse(raw):null; }catch(e){}
+  if(!d||!Array.isArray(d.t)||!d.t.length){ box.hidden=true; return; }
+  function rich(s){ return escH(s||'').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'); }
+  var open={}; box.querySelectorAll('.thm-i').forEach(function(x,i){ if(x.open) open[i]=1; });
+  document.getElementById('thm-motto').innerHTML=rich(d.m);
+  document.getElementById('thm-title').innerHTML='\uD83C\uDFAF My '+d.t.length+' themes';
+  document.getElementById('thm-list').innerHTML=d.t.map(function(x,i){
+    return '<details class="thm-i"'+(open[i]?' open':'')+'><summary><span class="thm-n">'+(i+1)+'</span><span class="thm-e" aria-hidden="true">'+escH(x.e||'')+'</span><span class="thm-t">'+escH(x.t||'')+(x.s?'<small>'+escH(x.s)+'</small>':'')+'</span></summary>'+
+      '<ul>'+(x.b||[]).map(function(b){ return '<li>'+rich(b)+'</li>'; }).join('')+'</ul></details>'; }).join('');
+  box.hidden=false;
+}
+try{ renderThemes(); }catch(e){}

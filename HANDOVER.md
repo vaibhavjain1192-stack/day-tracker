@@ -599,3 +599,7 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 - Saved as JSON in Settings → annualGoals: [{id,n,cat,tgt,sd,ed,st,pg,nt}]. st: ns/ip/dn/pt/ms/dr. S.no = list position. No Code.gs change.
 - Goals live only in the Settings sheet (no personal data in the public app.js). The FY'27 goals from the diary were written straight into the sheet.
 - Category dropdown = defaults + categories already used + "+ New category…". Cards show target, dates, a progress bar with a time-gone tick, ±10% buttons, Edit, Delete. Category filter chips.
+
+## Dec 28 — Themes text moved to the sheet (v20261228)
+- "My 5 themes" text now lives in Settings → myThemes ({m, t:[{e,t,s,b[]}]}, **bold** allowed in bullets). index.html holds only an empty, hidden #thm-box; renderThemes() fills it. The card stays hidden if the key is missing.
+- Rule: no personal text in the public repo. Personal content goes in the sheet.
