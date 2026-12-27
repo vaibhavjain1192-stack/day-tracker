@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261229">
+<link rel="stylesheet" href="styles.css?v=20261230">
 </head>
 <body>
 <div class="toast" id="toast"></div>
@@ -26,7 +26,7 @@
     <button class="tab on" onclick="switchTab('morning')"><span class="tab-icon">&#9728;&#65039;<span class="badge zero" id="mor-badge">0</span></span><span class="tab-label">Morning</span></button>
     <button class="tab" onclick="switchTab('routine')"><span class="tab-icon">&#128197;<span class="badge zero" id="rt-badge">0</span></span><span class="tab-label">Routine</span></button>
     <button class="tab" onclick="switchTab('improve')"><span class="tab-icon">&#128200;<span class="badge zero" id="imp-badge">0</span></span><span class="tab-label"><span class="tl-full">Improvement</span><span class="tl-short">Improve</span></span></button>
-    <button class="tab" onclick="switchTab('personal')"><span class="tab-icon">&#128173;<span class="badge zero" id="pt-badge">0</span></span><span class="tab-label"><span class="tl-full">Personal Thoughts</span><span class="tl-short">Thoughts</span></span></button>
+    <button class="tab" onclick="switchTab('personal')"><span class="tab-icon">&#127919;<span class="badge zero" id="pt-badge">0</span></span><span class="tab-label"><span class="tl-full">Goals</span><span class="tl-short">Goals</span></span></button>
     <button class="tab" onclick="switchTab('situations')"><span class="tab-icon">&#128250;<span class="badge zero" id="sit-badge">0</span></span><span class="tab-label">Situations</span></button>
     <button class="tab" onclick="switchTab('posts')"><span class="tab-icon">&#128204;<span class="badge zero" id="post-badge">0</span></span><span class="tab-label">Posts</span></button>
     <button class="tab" onclick="switchTab('motivation')"><span class="tab-icon">&#128293;<span class="badge zero" id="mot-badge">0</span></span><span class="tab-label"><span class="tl-full">My Learnings</span><span class="tl-short">Learnings</span></span></button>
@@ -193,9 +193,9 @@
 <!-- TAB: PLANS (situations & how I'll handle them) -->
 
 
-<!-- TAB: PERSONAL THOUGHTS -->
+<!-- TAB: GOALS (was Personal Thoughts) -->
 <div class="pg" id="pg-personal">
-  <div class="past-hdr"><div class="past-title">Personal Thoughts</div><div class="past-sub">What I want to do, for myself and for others. (My thoughts are now on the Morning tab.)</div></div>
+  <div class="past-hdr"><div class="past-title">Goals</div><div class="past-sub">My annual goals, and what I want to do for myself and for others.</div></div>
   <div class="sec-hd" id="hd-agoals" onclick="toggleSection('agoals')"><span class="sec-icon">&#127919;</span><span class="sec-title">Annual goals</span><span class="lbl-line"></span><span class="sec-badge" id="badge-agoals"></span><span class="sec-caret open" id="caret-agoals">&#9662;</span></div>
   <div class="sec-body" id="sec-agoals"><div class="q-wrap"><div id="ag-body"><div class="fd-note">Loading&hellip;</div></div></div></div><!-- /sec-agoals -->
 
@@ -546,12 +546,12 @@
   <div class="set-panel"><div class="set-head"><h2 id="set-title">Settings</h2><button type="button" class="set-x" onclick="closeSettings()" aria-label="Close">&times;</button></div>
   <div id="set-body"></div></div>
 </div>
-<script src="app.js?v=20261229"></script>
+<script src="app.js?v=20261230"></script>
 <script>
 /* If GitHub served an older app.js than this page expects (one file went live before the other,
    or the browser cached it), fetch fresh copies and reload once. */
 (function(){
-  var want='20261229';
+  var want='20261230';
   if(window.APP_VER===want) { try{ sessionStorage.removeItem('ver_retry'); }catch(e){} return; }
   try{ if(sessionStorage.getItem('ver_retry')===want) return; sessionStorage.setItem('ver_retry',want); }catch(e){ return; }
   Promise.all(['app.js?v='+want,'styles.css?v='+want,'app.js','index.html'].map(function(u){ return fetch(u,{cache:'reload'}).catch(function(){}); }))

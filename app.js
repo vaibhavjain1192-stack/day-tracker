@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261229';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261230';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -5661,7 +5661,7 @@ function renderImprove(){
 }
 
 /* ═══════════════════════════════════════════════════
-   MY THOUGHTS (Personal Thoughts tab) — a thought and a real-life example.
+   MY THOUGHTS (Morning tab) — a thought and a real-life example.
    Sheet: MyThoughts. Newest first; 5 shown, then "Show all".
 ═══════════════════════════════════════════════════ */
 var myThoughts=[], mtLoaded=false, mtUnsupported=false, mtFailed=false, mtEditId='', mtAll=false;

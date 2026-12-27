@@ -609,3 +609,6 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 - Goal cards show a month strip (J F M…): green = on track, gold = partly, red = missed, dot = has a note, gold outline = this month. Tap a month to mark it and add a note.
 - New "By month" view (toggle at top, remembered in localStorage ag_view): pick a month with ‹ ›, mark every goal and add notes in one place, with a count summary.
 - Editing a goal keeps its monthly data. Marking a month moves a "Not started" goal to "In progress".
+
+## Dec 30 — Tab renamed (v20261230)
+- The "Personal Thoughts" tab (pg-personal) is now called "Goals" (icon 🎯). Same page and code; only the labels changed.
