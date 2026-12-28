@@ -2343,3 +2343,11 @@ body.pin-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .ag-mr-n small{display:block;font-size:12px;color:var(--text-2);margin-top:2px}
 .ag-mr-in{width:100%;box-sizing:border-box;margin-top:8px}
 @media (max-width:400px){ .ag-mm{margin-left:0} }
+
+/* Annual goals: monthly target + actual */
+.ag-ta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 6px}
+.ag-ta .sin{width:100%;box-sizing:border-box;margin:0;min-width:0}
+.ag-ta .sfl{display:block;margin:0 0 3px;font-size:11.5px}
+.ag-ta-p{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);margin:0 0 8px}
+.ag-ta-bar{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+.ag-ta-bar i{display:block;height:100%;border-radius:999px}

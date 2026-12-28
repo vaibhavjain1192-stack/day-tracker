@@ -612,3 +612,8 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 
 ## Dec 30 — Tab renamed (v20261230)
 - The "Personal Thoughts" tab (pg-personal) is now called "Goals" (icon 🎯). Same page and code; only the labels changed.
+
+## Dec 31 — Monthly target and actual (v20261231)
+- Each month of a goal can hold a target (mm[ym].t) and an actual (mm[ym].a), as free text. They're entered in the By month view (saves when you leave the box) and in the month editor on a goal card (Save button).
+- If both start with a number, the page shows a % bar and sets the month's status by itself (≥100% on track, >0 partly, 0 missed). The user can still change it.
+- While typing in a box, the goals list doesn't redraw (agSoftRender), so focus isn't lost. A tap on a status button right after typing keeps that status on (agMTap).

@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261230';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20261231';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -8887,11 +8887,11 @@ function agGet(){
   if(raw==null) return stLoaded?agSeed():null;
   try{ var v=JSON.parse(raw); return Array.isArray(v)?v.filter(function(x){ return x&&x.n; }):[]; }catch(e){ return []; }
 }
-async function agStore(list){
+async function agStore(list,quiet){
   var old=appSettings.annualGoals, val=JSON.stringify(list);
   if(val.length>45000){ showToast('Too much text to save. Shorten some notes.','error'); return false; }
   appSettings.annualGoals=val; try{ localStorage.setItem('ag_goals',val); }catch(e){}
-  renderAGoals();
+  if(quiet) agSoftRender(); else renderAGoals();
   var ok=await postToSheet({sheet:'Settings',name:'annualGoals',value:val});
   if(!ok){ appSettings.annualGoals=old; try{ if(old==null) localStorage.removeItem('ag_goals'); else localStorage.setItem('ag_goals',old); }catch(e){}
     renderAGoals(); showToast(LAST_SHEET_ERROR||'Couldn\u2019t save. Try again.','error'); }
@@ -9028,11 +9028,12 @@ function agStripHTML(g,i){
   var past=ms.filter(function(k){ return k<=now; }).length, ok=ms.filter(function(k){ return mm[k]&&mm[k].s==='y'; }).length;
   var cols=Math.min(ms.length,12);
   var cells=ms.map(function(k){ var r=mm[k]||{}, st=AG_MS[r.s], fut=k>now, on=agMOpen&&agMOpen.i===i&&agMOpen.ym===k;
-    return '<button type="button" class="ag-m'+(st?' ag-m-'+r.s:'')+(fut?' ag-m-fut':'')+(k===now?' ag-m-now':'')+(on?' ag-m-on':'')+(r.n?' ag-m-nt':'')+'" aria-label="'+agMLabel(k)+': '+(st?st[0]:'not marked')+(r.n?', has a note':'')+'" aria-expanded="'+on+'" onclick="agMToggle('+i+',\''+k+'\')"><span>'+AG_MN[+k.slice(5,7)-1].charAt(0)+'</span></button>'; }).join('');
+    return '<button type="button" class="ag-m'+(st?' ag-m-'+r.s:'')+(fut?' ag-m-fut':'')+(k===now?' ag-m-now':'')+(on?' ag-m-on':'')+(r.n?' ag-m-nt':'')+'" aria-label="'+agMLabel(k)+': '+(st?st[0]:'not marked')+(r.t||r.a?', '+escH((r.a||'0')+' of '+(r.t||'?')):'')+(r.n?', has a note':'')+'" aria-expanded="'+on+'" onclick="agMToggle('+i+',\''+k+'\')"><span>'+AG_MN[+k.slice(5,7)-1].charAt(0)+'</span></button>'; }).join('');
   var ed='';
   if(agMOpen&&agMOpen.i===i){ var k=agMOpen.ym, r=mm[k]||{};
     ed='<div class="ag-me"><div class="ag-me-t">'+agMLabel(k)+'</div><div class="ag-me-b">'+['y','p','n'].map(function(s){ return '<button type="button" class="btn ag-ms ag-ms-'+s+(r.s===s?' on':'')+'" aria-pressed="'+(r.s===s)+'" onclick="agMSet('+i+',\''+k+'\',\''+s+'\')">'+AG_MS[s][2]+' '+AG_MS[s][0]+'</button>'; }).join('')+
       (r.s||r.n?'<button type="button" class="btn ag-ms" onclick="agMSet('+i+',\''+k+'\',\'\',1)">Clear</button>':'')+'</div>'+
+      agMTAHTML(i,k,r,false)+
       '<div class="ag-me-n"><input class="sin" id="ag-mn-'+i+'" maxlength="300" value="'+escH(r.n||'')+'" placeholder="What happened this month? (optional)" onkeydown="if(event.key===\'Enter\')agMNote('+i+',\''+k+'\')"><button type="button" class="btn gold" onclick="agMNote('+i+',\''+k+'\')">Save</button></div>'+
       '<button type="button" class="ag-me-x" onclick="agMOpen=null;renderAGoals()">Close</button></div>';
   }
@@ -9040,20 +9041,21 @@ function agStripHTML(g,i){
     '<div class="ag-mm-g" style="grid-template-columns:repeat('+cols+',1fr)">'+cells+'</div>'+ed+'</div>';
 }
 function agMToggle(i,ym){ agMOpen=(agMOpen&&agMOpen.i===i&&agMOpen.ym===ym)?null:{i:i,ym:ym}; renderAGoals(); }
-async function agMWrite(i,ym,fn){
+async function agMWrite(i,ym,fn,quiet){
   var v=(agGet()||[]).slice(); if(!v[i]) return; var g=Object.assign({},v[i]); g.mm=Object.assign({},g.mm||{});
-  var r=Object.assign({},g.mm[ym]||{}); fn(r); if(!r.s&&!r.n) delete g.mm[ym]; else g.mm[ym]=r;
+  var r=Object.assign({},g.mm[ym]||{}); fn(r); if(!r.s&&!r.n&&!r.t&&!r.a) delete g.mm[ym]; else g.mm[ym]=r;
   if(!Object.keys(g.mm).length) delete g.mm;
   if(g.st==='ns'&&r.s) g.st='ip';
-  v[i]=g; return agStore(v);
+  v[i]=g; return agStore(v,quiet);
 }
 function agMSet(i,ym,s,clear){
-  var inp=document.getElementById('ag-mn-'+i), note=inp?inp.value.trim():null;
-  agMWrite(i,ym,function(r){ if(clear){ delete r.s; delete r.n; return; } if(r.s===s) delete r.s; else r.s=s; if(note!=null){ if(note) r.n=note; else delete r.n; } });
+  var inp=document.getElementById('ag-mn-'+i), note=inp?inp.value.trim():null, ta=agMReadTA(i);
+  agMWrite(i,ym,function(r){ if(clear){ delete r.s; delete r.n; delete r.t; delete r.a; return; } if(r.s===s) delete r.s; else r.s=s;
+    if(note!=null){ if(note) r.n=note; else delete r.n; } if(ta){ agMPutTA(r,ta,false); } });
 }
 async function agMNote(i,ym){
-  var inp=document.getElementById('ag-mn-'+i); if(!inp) return; var note=inp.value.trim();
-  if(await agMWrite(i,ym,function(r){ if(note) r.n=note; else delete r.n; })) showToast('Saved','success');
+  var inp=document.getElementById('ag-mn-'+i); if(!inp) return; var note=inp.value.trim(), ta=agMReadTA(i);
+  if(await agMWrite(i,ym,function(r){ if(note) r.n=note; else delete r.n; if(ta) agMPutTA(r,ta,true); })) showToast('Saved','success');
 }
 function agSetView(x){ agView=x; agMOpen=null; try{ localStorage.setItem('ag_view',x); }catch(e){} renderAGoals(); }
 function agMonthViewHTML(v){
@@ -9070,10 +9072,45 @@ function agMonthViewHTML(v){
     if(agFilter!=='all'&&g.cat!==agFilter) return '';
     if(agMonths(g).indexOf(k)===-1||g.st==='dr') return '';
     tot++; var r=(g.mm||{})[k]||{}; if(r.s) cnt[r.s]++;
-    return '<li class="ag-mr"><div class="ag-mr-h"><span class="ag-no">'+(i+1)+'</span><div class="ag-mr-n">'+escH(g.n)+(g.tgt?'<small>\uD83C\uDFAF '+escH(g.tgt)+'</small>':'')+'</div></div>'+
-      '<div class="ag-me-b">'+['y','p','n'].map(function(s){ return '<button type="button" class="btn ag-ms ag-ms-'+s+(r.s===s?' on':'')+'" aria-pressed="'+(r.s===s)+'" onclick="agMWrite('+i+',\''+k+'\',function(x){ if(x.s===\''+s+'\') delete x.s; else x.s=\''+s+'\'; })">'+AG_MS[s][2]+' '+AG_MS[s][0]+'</button>'; }).join('')+'</div>'+
-      '<input class="sin ag-mr-in" maxlength="300" value="'+escH(r.n||'')+'" placeholder="Note for '+AG_MN[+k.slice(5,7)-1]+' (optional)" aria-label="Note for '+escH(g.n)+'" onchange="var t=this.value.trim();agMWrite('+i+',\''+k+'\',function(x){ if(t) x.n=t; else delete x.n; })"></li>';
+    return '<li class="ag-mr"><div class="ag-mr-h"><span class="ag-no">'+(i+1)+'</span><div class="ag-mr-n">'+escH(g.n)+(g.tgt?'<small>\uD83C\uDFAF '+escH(g.tgt)+'</small>':'')+'</div></div>'+agMTAHTML(i,k,r,true)+
+      '<div class="ag-me-b">'+['y','p','n'].map(function(s){ return '<button type="button" class="btn ag-ms ag-ms-'+s+(r.s===s?' on':'')+'" aria-pressed="'+(r.s===s)+'" onclick="agMTap('+i+',\''+k+'\',\''+s+'\')">'+AG_MS[s][2]+' '+AG_MS[s][0]+'</button>'; }).join('')+'</div>'+
+      '<input class="sin ag-mr-in" maxlength="300" value="'+escH(r.n||'')+'" placeholder="Note for '+AG_MN[+k.slice(5,7)-1]+' (optional)" aria-label="Note for '+escH(g.n)+'" onchange="var t=this.value.trim();agMWrite('+i+',\''+k+'\',function(x){ if(t) x.n=t; else delete x.n; },true)"></li>';
   }).join('');
   var sum='<div class="ag-msum"><span class="ag-ms-y">\u2713 '+cnt.y+' on track</span><span class="ag-ms-p">\u00BD '+cnt.p+' partly</span><span class="ag-ms-n">\u2717 '+cnt.n+' missed</span><span>'+(tot-cnt.y-cnt.p-cnt.n)+' not marked</span></div>';
   return nav+sum+(rows?'<ol class="ag-list">'+rows+'</ol>':'<div class="fd-note">No goals run in this month.</div>');
+}
+
+/* ── Monthly target + actual (mm[ym].t / .a, free text). If both start with a number,
+   show % and set the month's status by itself: actual ≥ target → on track, some → partly, 0 → missed. ── */
+function agNum(s){ var m=String(s==null?'':s).replace(/,/g,'').match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):null; }
+function agMPct(r){ var t=agNum(r.t), a=agNum(r.a); if(t==null||a==null||t<=0) return null; return Math.round(a/t*100); }
+function agMReadTA(i){ var t=document.getElementById('ag-mt-'+i), a=document.getElementById('ag-ma-'+i); return (t&&a)?{t:t.value.trim(),a:a.value.trim()}:null; }
+function agMPutTA(r,ta,auto){
+  if(ta.t) r.t=ta.t; else delete r.t; if(ta.a) r.a=ta.a; else delete r.a;
+  if(auto){ var p=agMPct(r); if(p!=null) r.s=p>=100?'y':(p>0?'p':'n'); }
+}
+var agLastAuto=null;
+function agMSaveTA(i,ym){ var ta=agMReadTA(i); if(!ta) return; agMWrite(i,ym,function(r){ agMPutTA(r,ta,true); if(r.s) agLastAuto={i:i,ym:ym,s:r.s,at:Date.now()}; },true); }
+function agMTap(i,ym,s){
+  /* a tap right after typing may land just after the auto status was set: then keep it on instead of switching it off */
+  var fresh=agLastAuto&&agLastAuto.i===i&&agLastAuto.ym===ym&&agLastAuto.s===s&&Date.now()-agLastAuto.at<1500; agLastAuto=null;
+  var ta=agMReadTA(i);
+  agMWrite(i,ym,function(x){ if(ta) agMPutTA(x,ta,false); if(x.s===s&&!fresh) delete x.s; else x.s=s; });
+}
+function agMTAHTML(i,k,r,live){
+  var p=agMPct(r), mon=AG_MN[+k.slice(5,7)-1];
+  var ch=live?' onchange="agMSaveTA('+i+',\''+k+'\')"':'';
+  var bar=(r.t||r.a)?'<div class="ag-ta-p">'+(p!=null?'<div class="ag-ta-bar"><i style="width:'+Math.min(100,p)+'%;background:'+(p>=100?'#6BBF8E':p>0?'#C9A84C':'#D9735B')+'"></i></div><span>'+p+'%</span>':'<span>Actual: '+escH(r.a||'\u2013')+' \u00b7 Target: '+escH(r.t||'\u2013')+'</span>')+'</div>':'';
+  return '<div class="ag-ta"><div><label class="sfl" for="ag-mt-'+i+'">'+mon+' target</label><input class="sin" id="ag-mt-'+i+'" maxlength="120" value="'+escH(r.t||'')+'" placeholder="e.g. 4"'+ch+'></div>'+
+    '<div><label class="sfl" for="ag-ma-'+i+'">Actual</label><input class="sin" id="ag-ma-'+i+'" maxlength="120" value="'+escH(r.a||'')+'" placeholder="e.g. 3"'+ch+'></div></div>'+bar;
+}
+var agSoftT=null;
+function agSoftRender(ev){
+  clearTimeout(agSoftT);
+  /* wait while typing in the goals box; after leaving a box, wait a moment so a tap on a button still lands */
+  agSoftT=setTimeout(function(){
+    var box=document.getElementById('ag-body'), a=document.activeElement;
+    if(box&&a&&box.contains(a)&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')){ a.addEventListener('blur',agSoftRender,{once:true}); return; }
+    renderAGoals();
+  },ev&&ev.type==='blur'?350:0);
 }
