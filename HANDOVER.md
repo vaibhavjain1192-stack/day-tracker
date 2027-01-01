@@ -617,3 +617,7 @@ ImgBB API key `eb426f1db804774ed1a4a3926acf2a2d` is hardcoded for screenshot upl
 - Each month of a goal can hold a target (mm[ym].t) and an actual (mm[ym].a), as free text. They're entered in the By month view (saves when you leave the box) and in the month editor on a goal card (Save button).
 - If both start with a number, the page shows a % bar and sets the month's status by itself (≥100% on track, >0 partly, 0 missed). The user can still change it.
 - While typing in a box, the goals list doesn't redraw (agSoftRender), so focus isn't lost. A tap on a status button right after typing keeps that status on (agMTap).
+
+## Jan 1 — My thoughts: third group, Professional (v20270101)
+- PIN_CATS now has 'p' = 💼 Professional ("How I work and lead"), shown as a third tab and a third option in ✎ Edit. pinCat accepts 't'/'b'/'p'. Green accent.
+- Tabs: with 3 tabs on a phone, the emoji hide and the tabs size to their text so "Professional" fits. With 4 (Untagged showing), they sit in a 2×2 grid with emoji.

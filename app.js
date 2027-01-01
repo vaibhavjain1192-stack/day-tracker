@@ -1,6 +1,6 @@
 /* Morning Dashboard app. Linked from index.html; bump ?v= there when this changes. */
 'use strict';
-window.APP_VER='20261231';   // must match the ?v= in index.html (checked there)
+window.APP_VER='20270101';   // must match the ?v= in index.html (checked there)
 const WORKER_URL='https://muddy-shadow-1aa7.vaibhavjain-1192.workers.dev';
 const FETCH_TIMEOUT=45000;   // default; page loads pass shorter ones
 var DIAG={};  // diagnostics collected during fetch
@@ -5716,9 +5716,9 @@ function pinNorm(x){
   var ps=Array.isArray(x&&x.ps)?x.ps:(x&&x.p?[x.p]:[]);
   return {t:String(x&&x.t||''),ps:ps.map(pinRef).filter(Boolean),ex:String(x&&x.ex||''),dt:String(x&&x.dt||''),c:pinCat(x&&x.c)};
 }
-/* Two groups: Thoughts control (t) and Behaviour control (b). '' = not tagged yet. */
-var PIN_CATS=[['t','\ud83e\udde0 Thoughts control','How I think about things'],['b','\ud83d\ude4b Behaviour control','How I act and react']];
-function pinCat(v){ v=String(v||'').toLowerCase(); return v==='t'||v==='b'?v:''; }
+/* Three groups: Thoughts control (t), Behaviour control (b), Professional (p). '' = not tagged yet. */
+var PIN_CATS=[['t','\ud83e\udde0 Thoughts control','How I think about things'],['b','\ud83d\ude4b Behaviour control','How I act and react'],['p','\ud83d\udcbc Professional','How I work and lead']];
+function pinCat(v){ v=String(v||'').toLowerCase(); return v==='t'||v==='b'||v==='p'?v:''; }
 function pinCatName(c){ var x=PIN_CATS.find(function(k){ return k[0]===c; }); return x?x[1]:'Not tagged yet'; }
 /* Number of each thought within its group, by its place in the full list */
 function pinNums(v){ var n={t:0,b:0,'':0}; return v.map(function(x){ return ++n[x.c]; }); }
@@ -5780,8 +5780,8 @@ async function loadSettingsDirect(){
 /* Editing happens one thought at a time: ✎ Edit on a card (pinOne = its index) or + Add (pinOne = -1).
    pinDraft holds that single thought, so the post / example helpers below work on index 0. */
 var pinOne=null;
-/* Tabs: one group at a time. 't' Thoughts control, 'b' Behaviour control, '' Not tagged (only when some are). */
-function pinTabs(v){ var t=['t','b']; if(v.some(function(x){ return !x.c; })) t.push(''); return t; }
+/* Tabs: one group at a time. 't' Thoughts, 'b' Behaviour, 'p' Professional, '' Not tagged (only when some are). */
+function pinTabs(v){ var t=['t','b','p']; if(v.some(function(x){ return !x.c; })) t.push(''); return t; }
 function pinTab(v){ var s; try{ s=localStorage.getItem('pin_tab'); }catch(e){} var t=pinTabs(v); return t.indexOf(s==null?'t':s)>-1?(s==null?'t':s):'t'; }
 function pinSetTab(c,focus){ try{ localStorage.setItem('pin_tab',c); }catch(e){} if(pinOne!==null&&pinOne>=0){ if(!pinConfirmLeave()) return; pinOne=null; pinDraft=null; pinEditing=false; } renderPins(); if(focus){ var b=document.querySelector('#pin-box .pin-tab[aria-selected="true"]'); if(b) b.focus(); } }
 function pinTabKey(e){ if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight') return; var v=pinGet(), t=pinTabs(v), i=t.indexOf(pinTab(v)); e.preventDefault(); pinSetTab(t[(i+(e.key==='ArrowRight'?1:t.length-1))%t.length],true); }
@@ -5891,8 +5891,8 @@ function renderPins(){
   var head='<div class="pin-top"><span class="pin-lbl">\ud83d\udcad My thoughts</span><span class="pin-sp"></span>'+
     (v.length?'<span class="pin-vw" role="group" aria-label="View"><button type="button" aria-pressed="'+(mode==='cards')+'" onclick="pinSetView(\'cards\')">\u25a6 Cards</button><button type="button" aria-pressed="'+(mode==='list')+'" onclick="pinSetView(\'list\')">\u2630 List</button></span>':'')+
     (pinOne===-1?'':'<button type="button" class="mt-editbtn pin-addt" onclick="pinOpenOne(-1)" aria-label="Add a thought">+ Add</button>')+'</div>';
-  var tab=pinTab(v), TABN={t:'<span class="pin-te">\ud83e\udde0 </span>Thoughts',b:'<span class="pin-te">\ud83d\ude4b </span>Behaviour','':'<span class="pin-te">\u2754 </span>Untagged'};
-  if(v.length) head+='<div class="pin-tabs'+(pinTabs(v).length>2?' pin-tabs-3':'')+'" role="tablist" aria-label="Groups" onkeydown="pinTabKey(event)">'+pinTabs(v).map(function(c){
+  var tab=pinTab(v), TABN={t:'<span class="pin-te">\ud83e\udde0 </span>Thoughts',b:'<span class="pin-te">\ud83d\ude4b </span>Behaviour',p:'<span class="pin-te">\ud83d\udcbc </span>Professional','':'<span class="pin-te">\u2754 </span>Untagged'};
+  if(v.length) head+='<div class="pin-tabs'+(pinTabs(v).length>2?' pin-tabs-3':'')+(pinTabs(v).length>3?' pin-tabs-4':'')+'" role="tablist" aria-label="Groups" onkeydown="pinTabKey(event)">'+pinTabs(v).map(function(c){
       var n=v.filter(function(x){ return x.c===c; }).length, on=c===tab;
       return '<button type="button" role="tab" class="pin-tab pin-tab-'+(c||'none')+'" aria-selected="'+on+'" tabindex="'+(on?0:-1)+'" onclick="pinSetTab(\''+c+'\')"><span class="pin-tl">'+TABN[c]+'</span><span class="pin-tc">'+n+'</span></button>';
     }).join('')+'</div>';
